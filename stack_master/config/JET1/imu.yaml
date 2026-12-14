@@ -4,4 +4,5 @@ imu_to_base:
     # constant gyro offset [x, y, z] in rad/s, in the IMU's own frame; subtracted before rotating into base_link.
     # Temperature dependent, re-measure when the odom frame starts drifting at standstill.
      gyro_bias: [-0.0042, -0.0033, 0.0003]  # done
-    gyro_scale: 1.0
+     gyro_scale: 1.0
+

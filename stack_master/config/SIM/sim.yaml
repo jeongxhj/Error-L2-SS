@@ -49,10 +49,10 @@ bridge:
     # opponent parameters
     num_agent: 1
 
-    # ego starting pose on map
-    sx: 0.5
-    sy: 1.25
-    stheta: -0.7
+    # ego starting pose on ma
+    sx: 0.0
+    sy: 0.0
+    stheta: -0.0
 
     # opp spawn distance along the raceline ahead of the ego [m]
     opp_spawn_s: 5.0

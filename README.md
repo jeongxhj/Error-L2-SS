@@ -1,3 +1,4 @@
+### Passivity-based Error-L_2 String Stability Analysis for Vehicle Platoons under Various Information Flow Topologies
 
 
 ## Citing ForzaETH Race Stack

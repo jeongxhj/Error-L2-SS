@@ -16,6 +16,10 @@ pltn_sim_check.py:
 The output y is the speed (scheme passive) or the position (passivity_short). The scheme is read off vehicle 1, whose
 e_1 is exactly v_0 - v_1 or p_0 - p_1 of the same control cycle. The figure goes next to the bag (<bag>.png) unless
 -o is given.
+
+The speed loop of the thesis, v = g / (tau s + 1) * v_cmd, is also fitted to the recorded v_cmd and v of every
+vehicle, for tau and dc_gain in the pltn_params.yaml of that vehicle. The delays of the actuation and of the speed
+estimate end up in tau.
 """
 import argparse
 import math
@@ -126,6 +130,36 @@ def vehicle_summary(data, i, t0, t1, t_hold):
         'max_v_cmd': float(np.max(control[:, Y])) if len(control) else math.nan,
         'max_gap': float(np.max(np.diff(state[:, T]))) if len(state) > 1 else math.nan,
     }
+
+
+def fit_speed_loop(data, i, t0, t1):
+    """tau [s], g and the rms error [m/s] of v = g / (tau s + 1) * v_cmd fitted to vehicle i over the run. The speed
+    is simulated from the recorded speed command, held over each control cycle, for every tau of a grid with the
+    least-squares g, and the tau with the smallest error is kept. Delays of the actuation and of the speed estimate
+    end up in tau."""
+    if (i, 'state') not in data:
+        return math.nan, math.nan, math.nan
+    # vehicle i publishes v and the v_cmd computed from it with the stamp of the control cycle
+    speed = {row[STAMP]: row[Y] for row in between(data[i, 'state'], t0, t1)}
+    pairs = [(row[STAMP], row[Y], speed[row[STAMP]]) for row in between(data[i, 'control'], t0, t1)
+             if row[STAMP] in speed]
+    if len(pairs) < 2.0 / CONTROL_PERIOD or max(v_cmd for _, v_cmd, _ in pairs) < 0.1:
+        return math.nan, math.nan, math.nan
+    stamp, v_cmd, v = np.array(pairs).T
+    taus = np.arange(0.01, 2.0, 0.001)
+    forced, free = np.zeros_like(taus), np.full_like(taus, v[0])   # responses to v_cmd with g = 1, and to v[0]
+    s_ff, s_fr, s_rr = np.zeros_like(taus), np.zeros_like(taus), np.zeros_like(taus)
+    for n in range(len(v) - 1):
+        a = np.exp(-(stamp[n + 1] - stamp[n]) / taus)
+        forced = a * forced + (1.0 - a) * v_cmd[n]
+        free = a * free
+        rest = v[n + 1] - free
+        s_ff += forced * forced
+        s_fr += forced * rest
+        s_rr += rest * rest
+    sse = s_rr - s_fr ** 2 / s_ff
+    best = int(np.argmin(sse))
+    return float(taus[best]), float(s_fr[best] / s_ff[best]), math.sqrt(max(float(sse[best]), 0.0) / (len(v) - 1))
 
 
 def string_stability(norms, m):
@@ -264,6 +298,13 @@ def main():
     if ratios:
         worst = max(ratios.values())
         print(f'\nmax {ratio_text} = {worst:.4f} (<= {bound:g}: {"OK" if worst <= bound else "EXCEEDED"})')
+
+    print('\nspeed loop v = g / (tau s + 1) * v_cmd fitted to the run (tau includes the delays), '
+          'for tau and dc_gain in pltn_params.yaml:')
+    print(' vehicle   tau [s]       g   rms [m/s]')
+    for i in vehicles:
+        tau, g, rms = fit_speed_loop(data, i, t0, t1)
+        print(f'{i:8d}  {tau:8.3f}  {g:6.3f}  {rms:10.3f}')
 
     # what makes the numbers above unreliable
     longest = max(s['running'] for s in summary.values())

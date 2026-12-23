@@ -203,8 +203,9 @@ JET2–JET5 were copied from JET1. The values that depend on the individual vehi
 steering limits, IMU gyro bias, joystick scale). Calibrate them as described in
 [`stack_master/config/JET1/README.md`](stack_master/config/JET1/README.md) (in Korean).
 
-Then identify τ and g of each vehicle from measured speed responses and enter them in its
-`pltn_params.yaml`. The files still hold the simulation values of the thesis (τ = 0.2 s, g = 1).
+Then identify τ and g of each vehicle and enter them in its `pltn_params.yaml`: `analyze_bag.py` fits
+them to every vehicle of a recorded run (see [5. Analysis](#5-analysis)). The files still hold the
+simulation values of the thesis (τ = 0.2 s, g = 1).
 
 ### 3. Launch
 
@@ -273,6 +274,10 @@ ratios as `pltn_sim_check.py` does: ‖e_i‖/‖e_{i−1}‖ ≤ 1 for PF, ‖e
 the speeds, the errors and the ratios in `bags/<run>.png`; git ignores `bags/`. It also reports what
 makes the numbers unreliable: a vehicle that stopped before the others, and messages missing in the
 bag. The scheme is read off vehicle 1; `--run` selects one of several runs recorded in one bag.
+
+For every vehicle it also fits τ and g of v = g/(τs + 1) v_cmd to the recorded speed command and
+speed, for `tau` and `dc_gain` in that vehicle's `pltn_params.yaml`. The delays of the actuation and of
+the speed estimate end up in τ.
 
 ### Safety
 

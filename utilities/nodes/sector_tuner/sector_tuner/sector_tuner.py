@@ -186,6 +186,9 @@ class SectorTuner(Node):
                     )
         elif self.n_sectors == 1:
             scaler = self.sectors_params["Sector0"]['scaling']
+        else:
+            # no sectors, e.g. the sector slicer window was closed without 'Done': the global limit everywhere
+            scaler = self.sectors_params['global_limit']
 
         return scaler
 

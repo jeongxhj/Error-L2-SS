@@ -29,6 +29,7 @@ cameras), plus the following:
 | Router script | [`stack_master/scripts/run_zenoh.sh`](stack_master/scripts/run_zenoh.sh) | Starts the rmw_zenoh router of a machine and connects it to the other machines. |
 | Experiment parameters | `stack_master/config/JETn/pltn_params.yaml` | Vehicle index, topology, gains, identified vehicle model, reference, safety limits. |
 | Offline checks | [`platooning/`](platooning/) | Checks of the controller and of the gain conditions without the vehicles. |
+| Run analysis | [`platooning/analyze_bag.py`](platooning/analyze_bag.py) | ‖e_i‖ of every vehicle, string stability check and figure of a run recorded on the base station. |
 
 The five vehicles are called JET1–JET5 in the code. JETn is vehicle n of the thesis and uses the
 configuration folder `stack_master/config/JETn`.
@@ -226,7 +227,7 @@ On the base station:
 ```bash
 ~/ws/src/race_stack/stack_master/scripts/run_zenoh.sh
 ros2 launch car_to_car_sync platoon_bridge_launch.xml role:=base
-ros2 bag record -e '/platoon/.*' -o <run>
+ros2 bag record -e '/platoon/.*' -o ~/ws/src/race_stack/bags/<run>
 ```
 
 The routers keep retrying until the other machines are up, so the machines can be started in any order.
@@ -257,6 +258,21 @@ Each controller reads its `pltn_params.yaml` again at every start, so parameters
 runs without restarting the nodes (in a `--symlink-install` build). `scheme`, `num_predecessors` and `k`
 must be the same on all vehicles. To debug a single vehicle, `bags/record_bag.sh <name>` records all its
 topics together with the map in use.
+
+### 5. Analysis
+
+On the base station, in `~/ws/src/race_stack` with ROS 2 sourced (use `/usr/bin/python3` if conda or a
+venv comes first in `PATH`):
+
+```bash
+python3 platooning/analyze_bag.py bags/<run> --m <num_predecessors>
+```
+
+prints ‖e_i‖ of every vehicle as its controller computed it (`/platoon/veh{i}/e_l2`) and checks the
+ratios as `pltn_sim_check.py` does: ‖e_i‖/‖e_{i−1}‖ ≤ 1 for PF, ‖e_i‖/‖e_1‖ ≤ 1/m for m ≥ 2. It saves
+the speeds, the errors and the ratios in `bags/<run>.png`; git ignores `bags/`. It also reports what
+makes the numbers unreliable: a vehicle that stopped before the others, and messages missing in the
+bag. The scheme is read off vehicle 1; `--run` selects one of several runs recorded in one bag.
 
 ### Safety
 
@@ -298,7 +314,8 @@ their equation and theorem numbers, which differ from those of the thesis.
 
 ```
 controller/              controller_manager (MAP, PP, PLTN) and the platoon controller pltn.py
-platooning/              offline checks of the controller and of the gain conditions
+platooning/              offline checks of the controller and of the gain conditions,
+                         analysis of recorded runs
 stack_master/            launch files, configurations per vehicle (config/JETn), maps, run_zenoh.sh
 utilities/               platoon_bridge (car_to_car_sync), messages, configuration loaders, Frenet conversion,
                          sector tuner, lap analyzer

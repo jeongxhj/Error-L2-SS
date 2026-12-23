@@ -1,0 +1,35 @@
+# 종방향 군집주행 제어기 (ctrl_algo:=PLTN) 설정. controller/pltn.py의 PlatoonParams와 키가 같아야 한다.
+# /platoon/start를 받을 때마다 다시 읽으므로, 값을 바꾼 뒤 노드를 재시작하지 않아도 된다 (--symlink-install 빌드 기준).
+
+# --- 이 차량 ---
+vehicle_index: 3          # 논문의 차량 번호. 1 = 첫 차량 (가상 선두 y0를 추종), 2.. = 후속 차량
+
+# --- 실험 구성: 모든 차량이 같은 값을 써야 한다 ---
+scheme: passive           # passive (3장, 출력 = 속도) | passivity_short (4장, 출력 = 위치)
+num_predecessors: 1       # m. 1 = PF, 2 = TPF, m = mPF
+k: 0.5                    # 분산 제어 이득. 논문: 3장 0.5 / 4장 PF 2.0, TPF 1.0
+
+# --- 차량 모델 v = dc_gain / (tau s + 1) * v_cmd : 아직 식별 전, 논문 시뮬레이션 값 ---
+tau: 0.2                  # [s]
+dc_gain: 1.0
+
+# --- passive: 직렬 PD K(s) = alpha s + beta. 조건: alpha >= beta * tau ---
+alpha: 1.4
+beta: 2.6
+
+# --- passivity_short: 국소 속도 피드백 a_d = u - kv * v ---
+kv: 2.2360679775          # sqrt(5). tau = 0.2, dc_gain = 1이면 epsilon = 0.4 -> PF k <= 2.5, TPF k <= 1.25
+
+# --- 기준 신호 (1번 차량만 사용) ---
+ref_scale: 0.1            # passive: 논문 r(t)의 배율. 0.1이면 0 -> 2.5 m/s 램프(10 s), 3.0 m/s(10 s), 이후 2.5 m/s
+ref_filter_tau: 0.2       # passive: r(t)에 거는 저역통과 시정수 [s]
+ref_cruise_speed: 2.0     # passivity_short: 순항 속도 [m/s] (논문 20 m/s의 1/10)
+ref_sine_amplitude: 0.2   # passivity_short: 위치 섭동 진폭 [m] (논문 2 m의 1/10)
+ref_sine_omega: 1.8849556 # passivity_short: 3*pi/5 [rad/s]
+ref_sine_start: 10.0      # [s]
+ref_sine_end: 20.0        # [s]
+
+# --- 안전 ---
+v_cmd_max: 4.0            # 속도 명령 상한 [m/s]. vesc.yaml의 actuation_manager speed_max 이하로
+stop_decel: 2.0           # 정지 명령·통신 두절 시 감속도 [m/s^2]
+predecessor_timeout: 0.3  # 앞차 출력이 이보다 오래되면 정지 [s]

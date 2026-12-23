@@ -8,7 +8,7 @@ import math
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'controller', 'base_controllers'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'controller'))
 from controller.pltn import (PASSIVE, PASSIVITY_SHORT, PlatoonParams, VehicleOutput, design_report,  # noqa: E402
                              make_controller)
 

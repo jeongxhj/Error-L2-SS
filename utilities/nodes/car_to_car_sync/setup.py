@@ -18,12 +18,13 @@ setup(
     zip_safe=True,
     maintainer='Maurice Brunner',
     maintainer_email='maurice.brunner@pbl.ee.ethz.ch',
-    description='Stream opponent car topics across ROS domains and publish them as ground-truth obstacles',
+    description='Stream car topics across ROS domains: the opponent as ground-truth obstacles, the platoon outputs',
     license='Apache License 2.0',
     entry_points={
         'console_scripts': [
             'domain_bridge = car_to_car_sync.domain_bridge:main',
             'opp_gt_publisher = car_to_car_sync.opp_gt_publisher:main',
+            'platoon_bridge = car_to_car_sync.platoon_bridge:main',
         ],
     },
 )

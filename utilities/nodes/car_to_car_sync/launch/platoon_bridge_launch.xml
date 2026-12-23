@@ -1,0 +1,14 @@
+<launch>
+  <!-- Copies the /platoon/* topics between the ROS domains of the platoon (car_to_car_sync/platoon_bridge.py).
+       Vehicle i runs in ROS_DOMAIN_ID 40 + i, the base station in 40.
+       Start the zenoh router first: stack_master/scripts/run_zenoh.sh with the IPs of the other machines. -->
+  <arg name="role" default="car" description="car: on a vehicle / base: on the base station, to record the platoon" />
+  <arg name="vehicle_index" default="0" description="car: 0 = vehicle_index of config/$RACECAR_VERSION/pltn_params.yaml. Set it only to test several vehicles on one PC" />
+  <arg name="num_vehicles" default="5" description="base: number of vehicles" />
+
+  <node pkg="car_to_car_sync" exec="platoon_bridge" name="platoon_bridge" output="screen">
+    <param name="role" value="$(var role)" />
+    <param name="vehicle_index" value="$(var vehicle_index)" />
+    <param name="num_vehicles" value="$(var num_vehicles)" />
+  </node>
+</launch>

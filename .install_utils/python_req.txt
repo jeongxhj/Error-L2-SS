@@ -47,10 +47,11 @@ PyOpenGL==3.1.10
 # ------------------------------------------------------------
 # Global planner
 # ------------------------------------------------------------
-# quadprog==0.1.7 은 trajectory-planning-helpers 가 함께 설치하므로 따로 적지 않는다.
-# quadprog 문제가 생기면 수동 설치:  pip install quadprog~=0.1.11
-# (trajectory-planning-helpers 와 의존성 경고가 뜨지만 동작에는 문제 없음)
-trajectory-planning-helpers==0.79
+# trajectory-planning-helpers==0.79 는 여기 적지 않고 gb_opt_setup.sh 가 --no-deps 로 설치한다.
+# 이 패키지가 quadprog==0.1.7 을 강제하는데, 0.1.7 은 Python 3.10용 완성본(wheel)이 없어 직접 컴파일되고
+# 그 결과물이 깨진다 (import 시 undefined symbol qpgen2_). 같은 파일에 둘 다 적으면 pip 가 설치를 거부한다.
+# pip check 가 이 둘의 버전 불일치를 알리지만 정상이다.
+quadprog==0.1.13
 
 # ------------------------------------------------------------
 # ROS 2 빌드/테스트 도구

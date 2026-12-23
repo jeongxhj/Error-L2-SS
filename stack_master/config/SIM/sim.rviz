@@ -108,18 +108,6 @@ Visualization Manager:
           Value: true
         - Class: rviz_default_plugins/MarkerArray
           Enabled: true
-          Name: MPC Horizon
-          Namespaces:
-            {}
-          Topic:
-            Depth: 5
-            Durability Policy: Volatile
-            History Policy: Keep Last
-            Reliability Policy: Reliable
-            Value: /mpc_controller/horizon_markers
-          Value: true
-        - Class: rviz_default_plugins/MarkerArray
-          Enabled: true
           Name: Lattice Viz
           Namespaces:
             {}
@@ -462,22 +450,6 @@ Visualization Manager:
           Name: Tracking
       Enabled: true
       Name: Perception
-    - Class: rviz_common/Group
-      Displays:
-        - Class: rviz_default_plugins/MarkerArray
-          Enabled: true
-          Name: MPC Horizon
-          Namespaces:
-            mpc_horizon: true
-          Topic:
-            Depth: 5
-            Durability Policy: Volatile
-            History Policy: Keep Last
-            Reliability Policy: Reliable
-            Value: /mpc_controller/horizon_markers
-          Value: true
-      Enabled: true
-      Name: Controller
   Enabled: true
   Global Options:
     Background Color: 48; 48; 48

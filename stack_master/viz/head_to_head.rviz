@@ -15,7 +15,6 @@ Panels:
         - /Perception1/Detection1/Breakpoints1/Topic1
         - /Perception1/Tracking1
         - /Planner1/Considered OBS1
-        - /Control1
       Splitter Ratio: 0.5
     Tree Height: 820
   - Class: rviz_common/Selection
@@ -472,22 +471,6 @@ Visualization Manager:
           Value: true
       Enabled: true
       Name: Planner
-    - Class: rviz_common/Group
-      Displays:
-        - Class: rviz_default_plugins/MarkerArray
-          Enabled: true
-          Name: MPC Horizon
-          Namespaces:
-            mpc_horizon: true
-          Topic:
-            Depth: 5
-            Durability Policy: Volatile
-            History Policy: Keep Last
-            Reliability Policy: Reliable
-            Value: /mpc_controller/horizon_markers
-          Value: true
-      Enabled: true
-      Name: Control
   Enabled: true
   Global Options:
     Background Color: 48; 48; 48

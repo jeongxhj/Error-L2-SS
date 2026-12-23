@@ -95,9 +95,6 @@ def main():
           f"  steering_angle_to_servo_offset: {servo_left - gain * delta_left:.4f}\n"
           f"  steering_min: {-delta_right:.4f}  # actuation_manager\n"
           f"  steering_max: {delta_left:.4f}  # actuation_manager\n"
-          f"Update every {config / '*_mpc_params.yaml'} to match vesc.yaml:\n"
-          f"  delta_min: {-delta_right:.4f}\n"
-          f"  delta_max: {delta_left:.4f}\n"
           f"Update human_control drive-steering_angle in {config / 'joy_teleop.yaml'} so full stick reaches "
           f"full lock on both sides:\n"
           f"  scale: {max(delta_left, delta_right):.4f}")

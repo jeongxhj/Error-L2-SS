@@ -46,10 +46,8 @@ class CarConfig(BaseModel):
     """Velocity-to-erpm Gain"""
 
     tau_steer: float = Field(gt=0)
-    """Steering servo time constant [s], identified per car.
-    Every MPC models the servo as a first order lag on the commanded angle,
-    ``delta_dot = (delta_cmd - delta) / tau_steer``, so this is load bearing for the
-    controllers, not only for the sysid model. Must be > 0."""
+    """Steering servo time constant [s], identified per car: the servo as a first order
+    lag on the commanded angle, ``delta_dot = (delta_cmd - delta) / tau_steer``. Must be > 0."""
     max_steering_angle: float
     """Maximum Steering Angle in radians"""
     min_radius_curv_m: float

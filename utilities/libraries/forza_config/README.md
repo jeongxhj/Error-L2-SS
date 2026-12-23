@@ -11,8 +11,8 @@ Pydantic schemas and path-based loaders for the ForzaETH car configs (Python-onl
 
 Every schema is `extra='forbid'`: a missing or an extra key stops the load. A repeated
 key in a yaml is an error too (`strict_safe_load`), not last-wins. `load_model(Model,
-path)` is the generic loader the four above are built on; other packages use it for
-their own schemas (forzaeth_mpc does for the MPC params).
+path)` is the generic loader the four above are built on; other packages can use it for
+their own schemas.
 
 ## Values live with the stack
 

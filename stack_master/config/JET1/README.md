@@ -29,7 +29,6 @@
 10. [pacejka, LUT](#10-pacejka-lut)
 11. [파일끼리 맞춰야 하는 값](#11-파일끼리-맞춰야-하는-값)
 12. [보정 순서](#12-보정-순서)
-13. [부록: MPC 파라미터](#13-부록-mpc-파라미터)
 
 ## 1. 지금 손봐야 할 것
 
@@ -49,16 +48,14 @@
 
 | 파일 | 내용 | 읽는 쪽 | 손댈 때 |
 |---|---|---|---|
-| `car_model.yaml` | 차량 제원 (질량, 치수, 한계) | 글로벌 플래너, PP 제어기, 휠 오도메트리, 시뮬, MPC, sysid | 차량 세팅 시 |
+| `car_model.yaml` | 차량 제원 (질량, 치수, 한계) | 글로벌 플래너, PP 제어기, 휠 오도메트리, 시뮬, sysid | 차량 세팅 시 |
 | `vesc.yaml` | 모터·서보 단위 변환, 안전 한계, 워치독 | `vesc_driver_node`, `ackermann_to_vesc_node`, `actuation_manager`, `vesc_to_odom_node` | 보정, 속도 제한 변경 |
 | `joy_teleop.yaml` | 조이스틱 장치, 버튼·축 매핑 | `joy`, `joy_teleop` | 조이스틱이 바뀔 때 |
 | `imu.yaml` | 자이로 바이어스·스케일 | `imu_to_base` | 정지 중에 odom이 돌 때 |
 | `static_transforms.yaml` | 센서 장착 위치 | `static_tf_publisher` | 센서 위치를 바꿀 때 |
 | `l1_params.yaml` | MAP/PP 제어기, 트레일링 게인 | `controller_manager` | 주행 튜닝 (가장 자주) |
-| `pacejka/dubi/default.yaml` | 타이어 모델. `archive/0617_pacejka.yaml`을 가리키는 링크 | 시뮬, STMPC, sysid | sysid가 생성 |
+| `pacejka/dubi/default.yaml` | 타이어 모델. `archive/0617_pacejka.yaml`을 가리키는 링크 | 시뮬, sysid | sysid가 생성 |
 | `LUT/dubi/default.csv` | 횡가속도·속도 → 조향각 표. `archive/20261016_lut.csv`를 가리키는 링크 | MAP 제어기 | sysid가 생성 |
-| `kinematic_mpc_params.yaml` | KMPC 설정 | `controller_manager` (KMPC 모드) | MPC를 쓸 때만 |
-| `single_track_mpc_params.yaml` | STMPC 설정 | `controller_manager` (STMPC 모드) | MPC를 쓸 때만 |
 | `slam/f110_2d.lua` | 매핑용 cartographer 설정. 공용 `config/slam/base.lua`를 include | cartographer | 거의 없음 |
 | `slam/f110_2d_loc.lua` | 위치추정용 설정. 공용 `base.lua`, `loc.lua`를 include하고 `MAP_BUILDER.num_background_threads = 3.0`만 덮어씀 | cartographer | 차량별로 덮어쓸 값이 있을 때 `include`와 `return` 사이에 추가 |
 
@@ -120,7 +117,7 @@ JET1은 `pacejka/dubi`가 있어서 `sim:=true racecar_version:=JET1`로 실행�
 
 | 키 | JET1 값 | 상태 | 의미와 쓰이는 곳 | 정하는 법 |
 |---|---|---|---|---|
-| `tau_steer` | 0.15779476 | 유지 | 서보 반응 시정수 [s]. 명령의 63%까지 따라가는 시간. STMPC의 서보 지연 옵션용(기본 꺼짐). 0보다 커야 로드됨 | 그대로 둠 |
+| `tau_steer` | 0.15779476 | 유지 | 서보 반응 시정수 [s]. 명령의 63%까지 따라가는 시간. 0보다 커야 로드됨 | 그대로 둠 |
 | `max_steering_angle` | 0.4189 | 보정 필요 | 최대 조향각 [rad] (= 24°). 시뮬 조향 한계 | 최대 조향 보정이 출력 ([12장](#12-보정-순서) 5단계) |
 | `min_radius_curv_m` | 0.56 | 보정 필요 | 최소 회전반경 [m]. 글로벌 플래너의 곡률 한계 = 1/R | `wheelbase / tan(max_steering_angle)`. 같은 보정이 출력 |
 | `max_steering_velocity` | 3.2 | 유지 | 최대 조향 속도 [rad/s]. 시뮬만 | 실차 값은 `vesc.yaml`의 `max_steering_rate`(현재 2.46) |
@@ -311,7 +308,7 @@ MAP, PP 제어기와 트레일링(앞차 추종) 제어기의 값이다. MAP은 
 | `trailing_d_gain` | 0.2 | 튜닝 | 속도 차에 대한 D 게인 |
 | `blind_trailing_speed` | 1.5 | 튜닝 | 앞차가 안 보이고 간격이 목표보다 클 때 유지하는 최소 속도 [m/s] |
 | `prioritize_dyn` | True | 유지 | 동적 장애물이 있으면 정적 장애물보다 우선 |
-| `trailing_mode` | True | 유지 | True는 거리 간격, False는 시간 간격. MAP/PP는 읽지 않고 MPC만 읽음 |
+| `trailing_mode` | True | 유지 | True는 거리 간격, False는 시간 간격. MAP/PP는 읽지 않음 |
 | `allow_accel_trailing` | False | 유지 | 간격을 좁히려 경로 속도보다 빠르게 가는 것을 허용. 현재 이 값을 쓰는 제어기 코드는 없음 |
 
 ### 현재 읽는 코드가 없는 키
@@ -354,7 +351,6 @@ ros2 run lateral_sysid_ros generate_lut --car JET1 --floor dubi
 | 맞춰야 하는 값 | 조건 | JET1 현재 |
 |---|---|---|
 | `car_model.yaml`의 `wheelbase` | = `lf + lr` | 맞음 (0.325) |
-| MPC 두 파일의 `delta_min`, `delta_max` | = `vesc.yaml`의 `steering_min`, `steering_max` | 맞음 |
 | `actuation_manager`의 `speed_min`, `speed_max` | erpm 한계를 `(erpm - offset) / gain`으로 환산한 범위 안 | 맞음 (±14.375) |
 | `car_model.yaml`의 `min_radius_curv_m` | = `wheelbase / tan(max_steering_angle)` | 안 맞음 (0.56, 식대로면 0.73) |
 | 조향 한계에 해당하는 서보값 `gain × 조향각 + offset` | `servo_min` ~ `servo_max` 안 | 안 맞음 (`steering_max` → 0.90 > 0.85) |
@@ -382,7 +378,6 @@ ros2 run lateral_sysid_ros generate_lut --car JET1 --floor dubi
    출력값을 옮길 곳:
    - `car_model.yaml`: `max_steering_angle`, `min_radius_curv_m`
    - `vesc.yaml`: `steering_angle_to_servo_gain`, `steering_angle_to_servo_offset`, `steering_min`, `steering_max`
-   - MPC 두 파일: `delta_min`, `delta_max`
    - `joy_teleop.yaml`: 조향 `scale`
 6. **속도 보정.** 아래처럼 녹화하면서 0.5 ~ 1.5 m/s로 30초 이상 직진 위주로 일정하게 주행한다. 출력된 `speed_to_erpm_gain`을 `vesc.yaml`에 옮기고 `speed_min`, `speed_max`를 다시 맞춘다.
    ```shell
@@ -397,40 +392,3 @@ ros2 run lateral_sysid_ros generate_lut --car JET1 --floor dubi
 9. **주행 튜닝** → `l1_params.yaml` ([9장](#9-l1_paramsyaml))
 
 5, 6단계의 `/car_state/pose`는 위치추정 결과(map → base_link)다. 맵을 만든 뒤 `base_system`으로 위치추정이 되는 상태에서 녹화한다.
-
-## 13. 부록: MPC 파라미터
-
-`ctrl_algo:=KMPC` 또는 `STMPC`로 실행할 때만 읽는다(기본값은 MAP). 쓰지 않더라도 `delta_min`, `delta_max`는 `vesc.yaml`과 맞춰 둬야 테스트를 통과한다. 두 파일 모두 키를 지우거나 추가하면 로드 에러가 난다.
-
-| 키 | KMPC | STMPC | 의미 |
-|---|---|---|---|
-| `N` | 40 | 40 | 예측 스텝 수. 예측 구간은 `N / MPC_freq` = 2초 |
-| `MPC_freq` | 20 | 20 | MPC 주기 [Hz] |
-| `t_delay` | 0.125 | 0.0025 | MPC 적용 전에 상태를 미리 전파하는 지연 보상 시간 [s] |
-| `steps_delay` | 3 | 3 | 조향 지연을 스텝 수로 보상 |
-| `use_steering_servo` | 없음 | false | 서보를 1차 지연(`car_model.yaml`의 `tau_steer`)으로 모델링 |
-| `track_safety_margin` | 0.3 | 0.35 | 트랙 경계에서 띄우는 여유 [m] |
-| `track_max_width` | 1e3 | 1e3 | 트랙 최대 폭 [m]. 1e3은 사실상 제한 없음 |
-| `overtake_d` | 1 | 1 | 추월 경로의 횡방향 추종 거리 [m] |
-| `qac` | 1e-2 | 없음 | 가속도 비용 가중치 |
-| `qjerk`, `qjerk_start` | 없음 | 1.2e-2, 1e-2 | 저크 비용 가중치 (주행 / 출발 모드) |
-| `qddelta` | 1e-1 | 1.0 | 조향 변화율 비용 가중치 |
-| `qadv` | 0 | 0 | 전진량 비용 가중치 |
-| `qn` | 20 | 40 | 횡 편차 비용 가중치 |
-| `qalpha` | 7 | 0.1 | 헤딩 편차 비용 가중치 |
-| `qv`, `qv_start` | 10, 없음 | 10, 20 | 속도 추종 비용 가중치 (주행 / 출발 모드) |
-| `zl`, `zu` | 1000, 1000 | 1000, 1000 | 제약 위반 벌점의 1차 계수 (상태 / 입력) |
-| `Zl`, `Zu` | 1000, 1000 | 1000, 1000 | 제약 위반 벌점의 2차 계수 (상태 / 입력) |
-| `delta_min`, `delta_max` | -0.3271, 0.2918 | -0.3271, 0.2918 | 조향각 한계 [rad] |
-| `v_min`, `v_max` | 2.0, 12.0 | 0.0, 15 | 속도 한계 [m/s] |
-| `a_min`, `a_max` | -10, 10 | -15, 15 | 가속도 한계 [m/s²] |
-| `a_min_start`, `a_max_start` | 없음 | -10, 20 | 출발 모드의 가속도 한계 [m/s²] |
-| `ddelta_min`, `ddelta_max` | -0.2, 0.2 | -3.2, 3.2 | 조향 변화율 한계 [rad/s] |
-| `jerk_min`, `jerk_max` | 없음 | -50, 50 | 저크 한계 [m/s³] |
-| `alat_max`, `alat_max_start` | 10, 없음 | 15, 10 | 최대 횡가속도 [m/s²] (주행 / 출발 모드) |
-| `vy_minimization` | 없음 | true | 횡속도를 줄이는 비용 항 사용 |
-| `adv_maximization` | 없음 | false | 전진량을 늘리는 비용 항 사용 |
-| `combined_constraints` | 없음 | "ellipse" | 종·횡 가속도 결합 제약 형태. ellipse, diamond, 그 외는 없음 |
-| `load_transfer` | 없음 | true | 가감속 시 하중 이동 고려 |
-| `correct_v_y_dot` | 없음 | true | 횡속도 미분을 근사 대신 모델식으로 계산 |
-| `terminal_multiplier` | 없음 | 1.5 | 마지막 스텝 비용에 곱하는 배수 |

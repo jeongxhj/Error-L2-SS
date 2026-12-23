@@ -24,8 +24,7 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
-from launch.conditions import IfCondition
-from launch.substitutions import EnvironmentVariable, LaunchConfiguration
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 import yaml
 
@@ -46,18 +45,7 @@ def generate_launch_description():
         'config',
         'sensors.yaml'
     )
-    camera_config = os.path.join(
-        get_package_share_directory('stack_master'),
-        'config',
-        'camera',
-        'd435_config.yaml'
-    )
 
-    use_vio_arg = DeclareLaunchArgument(
-        'use_vio',
-        default_value=EnvironmentVariable('USE_VIO', default_value='false'),
-        description='Launch the RealSense camera (set via USE_VIO in .env)'
-    )
     joy_la = DeclareLaunchArgument(
         'joy_teleop_config',
         default_value=joy_teleop_config,
@@ -73,19 +61,12 @@ def generate_launch_description():
         default_value=sensors_config,
         description='Descriptions for sensor configs'
     )
-    camera_la = DeclareLaunchArgument(
-        'camera_config',
-        default_value=camera_config,
-        description='Path to RealSense camera config file'
-    )
 
     # Initialize LaunchDescription with arguments
     ld = LaunchDescription([
-        use_vio_arg,
         joy_la,
         vesc_la,
-        sensors_la,
-        camera_la
+        sensors_la
     ])
 
     joy_node = Node(
@@ -140,15 +121,6 @@ def generate_launch_description():
         name='urg_node',
         parameters=[LaunchConfiguration('sensors_config')]
     )
-    camera_node = Node(
-        package='realsense2_camera',
-        executable='realsense2_camera_node',
-        name='camera',
-        namespace='camera',
-        output='screen',
-        parameters=[LaunchConfiguration('camera_config')],
-        condition=IfCondition(LaunchConfiguration('use_vio'))
-    )
 
     # Finalize LaunchDescription
     ld.add_action(joy_node)
@@ -158,6 +130,5 @@ def generate_launch_description():
     ld.add_action(vesc_driver_node)
     ld.add_action(actuation_manager_node)
     ld.add_action(urg_node)
-    ld.add_action(camera_node)
 
     return ld

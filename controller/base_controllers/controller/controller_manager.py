@@ -15,14 +15,13 @@ from ackermann_msgs.msg import AckermannDriveStamped
 from f110_msgs.msg import (CarStateStamped, GapData, ObstacleArray, PidData, Wpnt, WpntArray)
 from geometry_msgs.msg import Point, PointStamped, Pose, PoseStamped, Vector3Stamped
 from nav_msgs.msg import Odometry, Path
-from sensor_msgs.msg import Imu, LaserScan
-from std_msgs.msg import Bool, Float32, Float32MultiArray, Float64, String
+from sensor_msgs.msg import Imu
+from std_msgs.msg import Bool, Float64, String
 from visualization_msgs.msg import Marker, MarkerArray
 from frenet_conversion.frenet_converter import FrenetConverter
 
 from controller.map import MAP_Controller
 from controller.pp import PP_Controller
-from controller.ftg import FTG_Controller
 from controller import pltn
 from rcl_interfaces.msg import ParameterValue, ParameterType, ParameterDescriptor, FloatingPointRange, IntegerRange, SetParametersResult
 from rclpy.parameter import Parameter
@@ -90,15 +89,6 @@ class Controller(Node):
             self.get_logger().info("Initializing PP controller")
             self.init_pp_controller()
             self.prioritize_dyn = self.l1_params["prioritize_dyn"]
-        elif self.mode in ("STMPC", "KMPC"):
-            self.get_logger().info(f"Initializing {self.mode} controller")
-            # MAP is the STMPC fallback when the solver fails; it also brings the L1/trailing params
-            self.init_map_controller()
-            self.prioritize_dyn = self.l1_params["prioritize_dyn"]
-        elif self.mode == "FTG":
-            self.get_logger().info("Initializing FTG controller")
-            self.init_ftg_controller()
-            self.prioritize_dyn = False
         elif self.mode == "PLTN":
             # platooning: PP steers, controller/pltn.py commands the speed
             self.get_logger().info("Initializing PLTN controller")
@@ -124,7 +114,6 @@ class Controller(Node):
             '/car_state/frenet/odom',
             self.car_state_frenet_cb,
             10)  # car frenet coordinates
-        self.create_subscription(LaserScan, '/scan', self.scan_cb, 10)  # lidar scan
 
         # Block until relevant data is here
         self.wait_for_messages()
@@ -134,9 +123,6 @@ class Controller(Node):
 
         # dyn params: registered before the declarations, so values overridden at launch reach the controllers too
         self.add_on_set_parameters_callback(self.controller_param_cb)
-
-        if self.mode in ("STMPC", "KMPC"):
-            self.init_mpc_controller()
 
         param_dicts = [{'name': 't_clip_min',
                         'default': self.l1_params["t_clip_min"],
@@ -311,62 +297,6 @@ class Controller(Node):
             self.rate,
             self.wheelbase)
 
-    def init_mpc_controller(self):
-        # imported here: only the MPC modes need acados
-        from forza_config import TrailingConfig
-        from forza_config_ros import load_car_config_ros, load_model_ros, load_pacejka_tire_config_ros
-        from forzaeth_mpc.config import KMPCConfig, KMPCConfigDyn, STMPCConfig, STMPCConfigDyn
-
-        car_config = load_car_config_ros(self.racecar_version)
-        trailing_config = TrailingConfig(**{key: self.l1_params[key] for key in TrailingConfig.model_fields})
-
-        # acados generates and compiles the solver into the working directory
-        build_dir = os.path.expanduser(f'~/.ros/forzaeth_mpc/{self.mode}')
-        os.makedirs(build_dir, exist_ok=True)
-        os.chdir(build_dir)
-
-        s, d = self.position_in_map_frenet[:2]
-        pose_frenet = np.array([s, d, self.heading_to_track()])
-        if self.mode == "STMPC":
-            from forzaeth_mpc.stmpc import STMPC
-            self.mpc_config = load_model_ros(STMPCConfig, self.racecar_version, 'single_track_mpc_params.yaml')
-            dyn_config = load_model_ros(STMPCConfigDyn, 'DEFAULT', 'single_track_mpc_dyn_params.yaml')
-            self.mpc_controller = STMPC(pose_frenet=pose_frenet,
-                                        waypoints_data=self.waypoints_data,
-                                        racecar_version=self.racecar_version,
-                                        stmpc_config=self.mpc_config,
-                                        car_config=car_config,
-                                        tire_config=load_pacejka_tire_config_ros(self.racecar_version, self.floor),
-                                        trailing_config=trailing_config,
-                                        controller_frequency=self.rate,
-                                        using_gokart=False)
-            self.mpc_cost_pub = self.create_publisher(Float32, '/mpc_controller/horizon_cost', 10)
-        else:
-            from forzaeth_mpc.kmpc import Kinematic_MPC_Controller
-            self.mpc_config = load_model_ros(KMPCConfig, self.racecar_version, 'kinematic_mpc_params.yaml')
-            dyn_config = load_model_ros(KMPCConfigDyn, 'DEFAULT', 'kinematic_mpc_dyn_params.yaml')
-            self.mpc_controller = Kinematic_MPC_Controller(waypoints_data=self.waypoints_data,
-                                                           racecar_version=self.racecar_version,
-                                                           kmpc_config=self.mpc_config,
-                                                           car_config=car_config,
-                                                           trailing_config=trailing_config)
-        self.mpc_states_pub = self.create_publisher(Float32MultiArray, '/mpc_controller/states', 10)
-        self.compute_time = 0.0
-
-        # online tuning: the ranges of config/DEFAULT/*_mpc_dyn_params.yaml, the values of the car's config
-        self.mpc_dyn_keys = list(type(dyn_config).model_fields)
-        self.declare_dyn_parameters([
-            {'name': key,
-             'default': float(getattr(self.mpc_config, key)),
-             'descriptor': ParameterDescriptor(type=ParameterType.PARAMETER_DOUBLE, floating_point_range=[
-                 FloatingPointRange(from_value=float(low), to_value=float(high))])}
-            for key, (low, high) in dyn_config.model_dump().items()])
-
-    def heading_to_track(self):
-        """Heading of the car relative to the global raceline at its arc length [rad]."""
-        psi_track = np.interp(self.position_in_map_frenet[0], self.waypoints_s, self.waypoints_psi_unwrapped)
-        return (self.position_in_odom[0, 2] + self.map_to_odom_yaw - psi_track + np.pi) % (2 * np.pi) - np.pi
-
     def load_pltn_controller(self):
         """Builds the longitudinal platoon controller from config/<racecar_version>/pltn_params.yaml."""
         config_path = os.path.join(get_package_share_directory('stack_master'), 'config', self.racecar_version,
@@ -433,28 +363,6 @@ class Controller(Node):
         self.pltn_last_time = None
         self.pltn_controller.start()
 
-    def init_ftg_controller(self):
-
-        # TODO fix to work without alternative value
-        self.state_machine_debug = get_remote_parameter(self, 'state_machine', 'debug')
-        self.state_machine_safety_radius = get_remote_parameter(self, 'state_machine', 'safety_radius')
-        self.state_machine_max_lidar_dist = get_remote_parameter(self, 'state_machine', 'max_lidar_dist')
-        self.state_machine_max_speed = get_remote_parameter(self, 'state_machine', 'max_speed')
-        self.state_machine_range_offset = get_remote_parameter(self, 'state_machine', 'range_offset')
-        self.state_machine_track_width = get_remote_parameter(self, 'state_machine', 'track_width')
-
-        self.get_logger().info(
-            f"FTG Controller parameters: {self.state_machine_debug}, {self.state_machine_safety_radius}, {self.state_machine_max_lidar_dist}, {self.state_machine_max_speed}, {self.state_machine_range_offset}, {self.state_machine_track_width}")
-
-        self.ftg_controller = FTG_Controller(
-            mapping=self.mapping,
-            debug=self.state_machine_debug,
-            safety_radius=self.state_machine_safety_radius,
-            max_lidar_dist=self.state_machine_max_lidar_dist,
-            max_speed=self.state_machine_max_speed,
-            range_offset=self.state_machine_range_offset,
-            track_width=self.state_machine_track_width)
-
     #############
     # CALLBACKS #
     #############
@@ -465,27 +373,15 @@ class Controller(Node):
         declaration: read them from params, not get_parameter().
         """
         for param in params:
-            if param.name in getattr(self, 'mpc_dyn_keys', ()):
-                # the MPCs read their config every cycle
-                setattr(self.mpc_config, param.name, param.value)
-                continue
-            # MAP is also the MPCs' fallback; the L1 parameter names match the controllers' attributes
+            # the L1 parameter names match the controllers' attributes
             for ctrl in (getattr(self, 'map_controller', None), getattr(self, 'pp_controller', None)):
                 if ctrl is not None and hasattr(ctrl, param.name):
                     setattr(ctrl, param.name, param.value)
         return SetParametersResult(successful=True)
 
-    def scan_cb(self, data: LaserScan):
-        self.scan = data
-
     def track_length_cb(self, data: WpntArray):
         self.track_length = data.wpnts[-1].s_m
         self.waypoints = np.array([[wpnt.x_m, wpnt.y_m, wpnt.psi_rad] for wpnt in data.wpnts])
-        self.waypoints_s = np.array([wpnt.s_m for wpnt in data.wpnts])
-        self.waypoints_psi_unwrapped = np.unwrap(self.waypoints[:, 2])
-        # the MPCs' track: x, y, vx, kappa, s, d_left, d_right
-        self.waypoints_data = np.array([[wpnt.x_m, wpnt.y_m, wpnt.vx_mps, wpnt.kappa_radpm, wpnt.s_m,
-                                         wpnt.d_left, wpnt.d_right] for wpnt in data.wpnts])
 
     def obstacle_cb(self, data: ObstacleArray):
         if len(data.obstacles) > 0 and \
@@ -531,7 +427,7 @@ class Controller(Node):
             self.get_logger().warn(f"map->{data.header.frame_id} lookup failed: {e}", throttle_duration_sec=1.0)
 
     def local_waypoint_cb(self, data: WpntArray):
-        # x, y, vx, d (the MPCs' overtake offset), s, kappa, psi, ax
+        # x, y, vx, d, s, kappa, psi, ax
         self.waypoint_array_in_map = np.array([[wpnt.x_m, wpnt.y_m, wpnt.vx_mps, wpnt.d_m, wpnt.s_m, wpnt.kappa_radpm,
                                                 wpnt.psi_rad, wpnt.ax_mps2] for wpnt in data.wpnts])
         self.waypoint_safety_counter = 0
@@ -667,41 +563,6 @@ class Controller(Node):
         msg.vector.x, msg.vector.y, msg.vector.z = float(x), float(y), float(z)
         return msg
 
-    def ftg_cycle(self):
-        speed, steer = self.ftg_controller.process_lidar(self.scan.ranges)
-        self.get_logger().warning("[STATE MACHINE] FTGONLY!!!")
-        return speed, steer
-
-    def mpc_cycle(self):
-        start = time.perf_counter()
-        if self.mode == "STMPC":
-            speed, acceleration, jerk, steering_angle, states, status = self.mpc_controller.main_loop(
-                self.state, self.position_in_odom, self.waypoint_array_in_map, self.speed_now, self.opponent,
-                self.position_in_map_frenet, self.heading_to_track(), np.array([self.vel_y, self.yaw_rate]),
-                self.track_length, self.compute_time, False)
-            if status not in (0, 2):
-                self.get_logger().warning(f"STMPC solver status {status}, falling back to MAP", throttle_duration_sec=1.0)
-                speed, steering_angle = self.map_cycle()
-                self.waypoint_safety_counter -= 1  # map_cycle() already counted this cycle
-                acceleration, jerk = 0.0, 0.0
-            else:
-                self.mpc_cost_pub.publish(Float32(data=float(self.mpc_controller.acados_solver.get_cost())))
-        else:
-            speed, acceleration, jerk, steering_angle, states = self.mpc_controller.main_loop(
-                self.state, self.position_in_odom, self.waypoint_array_in_map, self.speed_now, self.opponent,
-                self.position_in_map_frenet, self.heading_to_track(), self.acc_now, self.track_length,
-                self.compute_time)
-        if states is not None:
-            self.mpc_states_pub.publish(Float32MultiArray(data=np.asarray(states, dtype=np.float32).ravel().tolist()))
-        self.visualize_steering(steering_angle)
-
-        self.waypoint_safety_counter += 1
-        if self.waypoint_safety_counter >= self.rate / self.state_machine_rate * 10:
-            self.get_logger().warning("[controller_manager] Received no local wpnts. STOPPING!!")
-            speed, acceleration, jerk, steering_angle = 0.0, 0.0, 0.0, 0.0
-        self.compute_time = time.perf_counter() - start
-        return speed, acceleration, jerk, steering_angle
-
     def create_pid_msg(self, should, actual, error, d_value, i_value, input):
         pid_msg = PidData()
         pid_msg.header.stamp = self.get_clock().now().to_msg()
@@ -722,12 +583,8 @@ class Controller(Node):
             speed, steer = self.map_cycle()
         elif self.mode == "PP":
             speed, steer = self.pp_cycle()
-        elif self.mode == "FTG":
-            speed, steer = self.ftg_cycle()
         elif self.mode == "PLTN":
             speed, steer = self.pltn_cycle()
-        elif self.mode in ("STMPC", "KMPC"):
-            speed, acceleration, jerk, steer = self.mpc_cycle()
 
         ack_msg = AckermannDriveStamped()
         ack_msg.header.stamp = self.get_clock().now().to_msg()

@@ -124,7 +124,7 @@ def vehicle_dynamics_ks(x, u_init, mu, C_Sf, C_Sr, lf, lr, h, m, I, s_min, s_max
 def vehicle_dynamics_st_pacejka(x, u_init, mu, Bf, Cf, Df, Ef, Br, Cr, Dr, Er, lf, lr, h, m, I, s_min, s_max, sv_min, sv_max, v_switch, a_max, v_min, v_max):
     """
     Single Track Dynamic Vehicle Dynamics with Pacejka magic formula tires and rear wheel drive.
-    Below 0.5 m/s it switches to the kinematic model. Tire forces as the forzaeth_mpc single track model.
+    Below 0.5 m/s it switches to the kinematic model.
 
         Args:
             x (numpy.ndarray (7, )): vehicle state vector (x, y, steering angle, velocity, yaw angle, yaw rate, slip angle at vehicle center)

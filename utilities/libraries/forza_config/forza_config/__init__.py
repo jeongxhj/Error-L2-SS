@@ -4,8 +4,8 @@ The values live with the stack, this package only knows their shape. Every loade
 takes the file's path; where the files are (``<stack_master>/config/<car>/...``) is the
 stack's convention, and its ROS layer resolves it::
 
-    load_car_config(f"{config_dir}/NUC5/car_model.yaml")
-    load_pacejka_tire_config(f"{config_dir}/NUC5/pacejka/dubi/default.yaml")
+    load_car_config(f"{config_dir}/JET1/car_model.yaml")
+    load_pacejka_tire_config(f"{config_dir}/JET1/pacejka/dubi/default.yaml")
 """
 from .archive import write_archived
 from .car import CarConfig, load_car_config

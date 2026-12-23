@@ -4,6 +4,7 @@ Minimal Pacejka tire visualizer - no ROS required
 Plots lateral tire force curves for front and rear tires
 """
 import argparse
+import os
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -84,7 +85,7 @@ def plot_pacejka_curves(config, racecar_version, floor, F_z=30, alpha_range=None
 def main():
     """Visualize Pacejka tire curves of stack_master/config/<racecar_version>/pacejka/<floor>/default.yaml"""
     parser = argparse.ArgumentParser(description=main.__doc__)
-    parser.add_argument('--racecar_version', default='NUC5', help='Racecar version name (default: NUC5)')
+    parser.add_argument('--racecar_version', default=os.environ.get('RACECAR_VERSION'), help='Racecar version name (default: $RACECAR_VERSION)')
     parser.add_argument('--floor', default='dubi', help='Floor/track name (default: dubi)')
     args, _ = parser.parse_known_args()  # ros2 run appends --ros-args
 

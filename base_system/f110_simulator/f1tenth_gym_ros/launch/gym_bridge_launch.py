@@ -80,7 +80,7 @@ def generate_launch_description():
     map_yaml_path_arg = DeclareLaunchArgument(
         'map_yaml_path', description="Path to map YAML file. Passed in via top-level launchfile.")
     racecar_version_arg = DeclareLaunchArgument(
-        'racecar_version', default_value='SIM', description="Car whose dynamics are simulated: 'SIM' / 'NUCx'")
+        'racecar_version', default_value='SIM', description="Car whose dynamics are simulated: 'SIM' / 'JETx'")
     floor_arg = DeclareLaunchArgument(
         'floor', default_value='dubi', description="Floor of the car tires")
     rviz = LaunchConfiguration('rviz')

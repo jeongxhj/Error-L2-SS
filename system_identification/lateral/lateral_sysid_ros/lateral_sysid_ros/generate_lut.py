@@ -9,7 +9,7 @@ from lateral_sysid_ros.config_io import load_tires, load_vehicle
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--car', required=True, help='racecar_version, e.g. NUC6')
+    parser.add_argument('--car', required=True, help='racecar_version, e.g. JET1')
     parser.add_argument('--floor', required=True)
     parser.add_argument('--no-update-latest', action='store_true', help='do not point default.csv at the new LUT')
     args = parser.parse_args()

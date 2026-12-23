@@ -23,7 +23,7 @@ def fit_circle(x, y):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bag', help='rosbag2 folder')
-    parser.add_argument('--car', required=True, help='racecar_version, e.g. NUC6')
+    parser.add_argument('--car', required=True, help='racecar_version, e.g. JET1')
     parser.add_argument('--pose-topic', default='/car_state/pose', help='PoseStamped of base_link (rear axle)')
     parser.add_argument('--imu-topic', default='/imu', help='IMU in base_link, for the yaw rate')
     parser.add_argument('--debug', action='store_true', help='plot the steady-state selection and circle fits')

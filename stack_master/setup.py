@@ -10,7 +10,7 @@ map_subfolders = []
 for map_dir in os.listdir('maps'):
     map_subfolders.append((os.path.join('share', package_name, 'maps', map_dir), glob('maps/{}/*'.format(map_dir), recursive=True)))
 
-#handle the config folder, which nests arbitrarily deep (e.g. config/NUC5/pacejka/<floor>/archive/*.yaml)
+#handle the config folder, which nests arbitrarily deep (e.g. config/JET1/pacejka/<floor>/archive/*.yaml)
 config_subfolders = []
 for root, _, files in os.walk('config'):
     if files:

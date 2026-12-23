@@ -5,7 +5,7 @@
   <version>0.0.0</version>
   <description>Republishing odometry in frenet frame</description>
   <maintainer email="nimholz@ethz.ch">Nadine Imholz</maintainer>
-  <license>Apache License 2.0</license>
+  <license>MIT</license>
 
   <exec_depend>ros2launch</exec_depend>
   <depend>rclpy</depend>

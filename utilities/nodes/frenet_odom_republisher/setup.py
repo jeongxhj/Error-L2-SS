@@ -19,7 +19,7 @@ setup(
     maintainer='Nadine Imholz',
     maintainer_email='nimholz@ethz.ch',
     description='Republishing odometry in frenet frame',
-    license='Apache License 2.0',
+    license='MIT',
     entry_points={
         'console_scripts': [
             'frenet_odom_republisher_node = frenet_odom_republisher.frenet_odom_republisher_node:main'

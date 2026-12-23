@@ -19,7 +19,7 @@ setup(
     maintainer='Maurice Brunner',
     maintainer_email='maurice.brunner@pbl.ee.ethz.ch',
     description='Stream car topics across ROS domains: the opponent as ground-truth obstacles, the platoon outputs',
-    license='Apache License 2.0',
+    license='MIT',
     entry_points={
         'console_scripts': [
             'domain_bridge = car_to_car_sync.domain_bridge:main',

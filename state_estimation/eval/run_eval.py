@@ -10,7 +10,7 @@
 6. points results/latest to <out>
 
 Run inside the ROS container:
-  USE_VIO=true python3 state_estimation/eval/run_eval.py bags/<bag> --gt-bag bags/<gt> --map <map> [--car NUC6] [--name x]
+  USE_VIO=true python3 state_estimation/eval/run_eval.py bags/<bag> --gt-bag bags/<gt> --map <map> [--car JET1] [--name x]
 USE_VIO=true runs Basalt on the bagged images, USE_VIO=false runs the EKF on VESC + IMU only.
 Re-run only the analysis: python3 analyze.py results/<run>
 """

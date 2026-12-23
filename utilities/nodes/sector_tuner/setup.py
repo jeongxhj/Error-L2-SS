@@ -16,7 +16,7 @@ setup(
     maintainer='kuehnej',
     maintainer_email='kuehnej@ethz.ch',
     description='TODO: Package description',
-    license='TODO: License declaration',
+    license='MIT',
     entry_points={
         'console_scripts': [
             'sector_tuner = sector_tuner.sector_tuner:main',

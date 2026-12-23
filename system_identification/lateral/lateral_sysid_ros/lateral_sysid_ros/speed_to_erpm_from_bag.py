@@ -45,7 +45,7 @@ def fit_gain(v, erpm, offset, iterations=3):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bag', help='rosbag2 folder')
-    parser.add_argument('--car', required=True, help='racecar_version, e.g. NUC7')
+    parser.add_argument('--car', required=True, help='racecar_version, e.g. JET1')
     parser.add_argument('--pose-topic', default='/car_state/pose', help='PoseStamped of base_link (rear axle)')
     parser.add_argument('--core-topic', default='/sensors/core', help='VescStateStamped, state.speed in erpm')
     parser.add_argument('--offset', type=float, default=None,

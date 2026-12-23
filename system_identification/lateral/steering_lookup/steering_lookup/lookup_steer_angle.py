@@ -65,6 +65,6 @@ class LookupSteerAngle:
         return steer_angle * sign_accel
 
 if __name__ == "__main__":
-  detective =  LookupSteerAngle("NUC6", "glc", print)
+  detective =  LookupSteerAngle("JET1", "dubi", print)
   steer_angle = detective.lookup_steer_angle(9, 7)
   print(steer_angle)

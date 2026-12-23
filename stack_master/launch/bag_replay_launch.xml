@@ -6,7 +6,7 @@
          /state_estimation/odom, /map, ...) is recomputed by the live nodes.
          Headless version with plots and metrics: state_estimation/eval/run_eval.py -->
     <arg name="bag" description="Path to the bag directory (recorded with ros2 bag record -a)" />
-    <arg name="racecar_version" default="$(env RACECAR_VERSION)" description="'NUCx' the bag was recorded on" />
+    <arg name="racecar_version" default="$(env RACECAR_VERSION)" description="'JETx' the bag was recorded on" />
     <arg name="map_name" default="latest" description="Map name in stack_master/maps (localization mode)" />
     <arg name="mapping" default="False" description="True: cartographer mapping instead of localization" />
     <arg name="rate" default="1.0" description="Playback rate" />

@@ -5,7 +5,7 @@
   <version>0.0.0</version>
   <description>TODO: Package description</description>
   <maintainer email="kuehnej@ethz.ch">kuehnej</maintainer>
-  <license>TODO: License declaration</license>
+  <license>MIT</license>
 
   <exec_depend>stack_master</exec_depend>
   <exec_depend>forza_config</exec_depend>

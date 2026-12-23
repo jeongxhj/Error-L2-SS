@@ -1,7 +1,7 @@
 <launch>
     <arg name="map_name" description="Name of the map to be created" default="latest"/>
     <arg name="headless" default="false" description="No display: skip rviz (planner nodes detect the missing display themselves)"/>
-    <arg name="racecar_version" default="$(env RACECAR_VERSION)" description="'SIM' / 'NUCx': vehicle params from config/&lt;version&gt;/car_model.yaml"/>
+    <arg name="racecar_version" default="$(env RACECAR_VERSION)" description="'SIM' / 'JETx': vehicle params from config/&lt;version&gt;/car_model.yaml"/>
     <let name="map_src_path" value="$(find-pkg-prefix stack_master)/../../src/race_stack/stack_master/maps/$(var map_name)" />
 
     <node pkg="global_planner" exec="global_planner" name="global_planner" output="screen">

@@ -5,7 +5,7 @@
   <version>0.0.0</version>
   <description>Stream car topics across ROS domains: the opponent as ground-truth obstacles, the platoon outputs</description>
   <maintainer email="maurice.brunner@pbl.ee.ethz.ch">Maurice Brunner</maintainer>
-  <license>Apache License 2.0</license>
+  <license>MIT</license>
 
   <exec_depend>ros2launch</exec_depend>
   <depend>rclpy</depend>

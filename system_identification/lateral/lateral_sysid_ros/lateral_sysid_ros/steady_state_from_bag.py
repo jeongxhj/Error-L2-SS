@@ -96,7 +96,7 @@ def bag_to_data(uri, args, C_0d, C_d):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bags', nargs='+', help='rosbag2 folders')
-    parser.add_argument('--car', required=True, help='racecar_version, e.g. NUC6')
+    parser.add_argument('--car', required=True, help='racecar_version, e.g. JET1')
     parser.add_argument('--floor', required=True)
     parser.add_argument('--odom-topic', default='/state_estimation/odom')
     parser.add_argument('--steer-topic', default='/drive', help='AckermannDriveStamped steering commands')

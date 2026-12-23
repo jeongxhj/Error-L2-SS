@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gyro scale factor of the VESC IMU from a driven bag and a yaw reference.
 
-  python3 state_estimation/scripts/imu_scale.py bags/<bag> [--gt-bag bags/<gt>] [--car NUC6]
+  python3 state_estimation/scripts/imu_scale.py bags/<bag> [--gt-bag bags/<gt>] [--car JET1]
 
 gyro_scale = net yaw of the reference / integrated (bias-corrected) raw gyro yaw over the same time.
 Reference: `/<car>/pose` (mocap) from --gt-bag or the bag itself, else `/tracked_pose` (cartographer, localised
@@ -43,7 +43,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('bag', help='bag of a drive with /sensors/imu/raw (and /tracked_pose unless --gt-bag)')
     ap.add_argument('--gt-bag', help='bag with the mocap pose topic /<car>/pose')
-    ap.add_argument('--car', default=os.environ.get('RACECAR_VERSION'), help='NUCx (default: $RACECAR_VERSION)')
+    ap.add_argument('--car', default=os.environ.get('RACECAR_VERSION'), help='JETx (default: $RACECAR_VERSION)')
     ap.add_argument('--topic', default='/sensors/imu/raw', help='raw IMU topic')
     ap.add_argument('--no-bias', action='store_true', help='do not subtract the gyro_bias of imu.yaml')
     a = ap.parse_args()

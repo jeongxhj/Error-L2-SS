@@ -22,8 +22,12 @@ PASSIVE = 'passive'
 PASSIVITY_SHORT = 'passivity_short'
 
 IDLE = 'IDLE'    # 시작 전. 속도 명령 0, 적분기 0
+ARMED = 'ARMED'  # 시작 명령을 받고 대기 중. 속도 명령 0. 모든 차량이 0으로 되돌린 주행 거리가 서로에게 도착하기를 기다린다
 RUN = 'RUN'      # 실험 중
 STOP = 'STOP'    # 정지 명령 또는 통신 두절. stop_decel로 감속해 멈춘다. 다시 start해야 움직인다
+
+START_DELAY = 0.5         # ARMED로 기다리는 시간 [s]. 차량마다 시작 명령을 받는 시각의 차이와 통신 지연보다 길어야 한다
+START_MAX_DISTANCE = 2.0  # passivity_short: 출발할 때 앞차의 주행 거리가 이보다 크면 이전 실험의 값으로 보고 출발하지 않는다 [m]
 
 
 @dataclass
@@ -200,19 +204,32 @@ class PlatoonController:
         self.v_cmd = 0.0
         self.integral = 0.0      # passive: int(u)
         self.e_sq = 0.0          # int(e^2)
+        self.wait = 0.0          # ARMED로 더 기다릴 시간 [s]
 
-    def start(self):
-        """정지 상태에서 부른다 (논문의 영 초기조건)."""
+    def start(self, delay=0.0):
+        """정지 상태에서 부른다 (논문의 영 초기조건). delay [s] 동안 ARMED로 기다린 뒤 RUN이 된다."""
         self._reset()
-        self.state, self.stop_reason = RUN, ''
+        self.wait = delay
+        self.state, self.stop_reason = (ARMED if delay > 0.0 else RUN), ''
 
     def stop(self, reason='stop command'):
-        if self.state == RUN:
+        if self.state in (ARMED, RUN):
             self.state, self.stop_reason = STOP, reason
 
     def step(self, dt, p, v, outputs):
         """dt [s], 자기 주행 거리 p [m]와 속도 v [m/s], outputs = {차량 번호: VehicleOutput}."""
         prm = self.params
+        if self.state == ARMED:
+            self.wait -= dt
+            if self.wait > 0.0:
+                return PlatoonCommand(v_cmd=0.0, state=ARMED)
+            self.state = RUN
+            if prm.scheme == PASSIVITY_SHORT:
+                old = [j for j in self.predecessors if j in outputs and abs(outputs[j].p) > START_MAX_DISTANCE]
+                if old:
+                    self.stop(f'vehicle(s) {old} still send the distance of the previous run, '
+                              'did they receive the start command?')
+
         if self.state == RUN:
             stale = [j for j in self.predecessors
                      if j not in outputs or outputs[j].age > prm.predecessor_timeout]
@@ -261,10 +278,10 @@ class LeaderController(PlatoonController):
                                                params.ref_sine_omega, params.ref_sine_start, params.ref_sine_end)
         self.leader = VehicleOutput(0.0, 0.0)
 
-    def start(self):
+    def start(self, delay=0.0):
         self.reference.reset()
         self.leader = VehicleOutput(0.0, 0.0)
-        super().start()
+        super().start(delay)
 
     def step(self, dt, p, v, outputs=None):
         if self.state == RUN:

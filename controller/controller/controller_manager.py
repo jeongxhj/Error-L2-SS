@@ -32,6 +32,8 @@ from forza_config_ros import get_remote_parameter
 
 from typing import List, Dict, Union
 
+ODOM_TIMEOUT = 0.3   # [s] stop when /state_estimation/odom (EKF) is older than this
+
 
 class Controller(Node):
     def __init__(self):
@@ -344,7 +346,7 @@ class Controller(Node):
         if not data.data:
             self.pltn_controller.stop('stop command')
             return
-        if self.pltn_controller.state == pltn.RUN:
+        if self.pltn_controller.state in (pltn.ARMED, pltn.RUN):
             self.get_logger().warning("PLTN: already running, start ignored. Stop first.")
             return
         try:
@@ -361,7 +363,9 @@ class Controller(Node):
         self.pltn_controller = controller
         self.pltn_distance.reset()
         self.pltn_last_time = None
-        self.pltn_controller.start()
+        # The latest predecessor outputs are still those of the previous run: wait until every vehicle has reset its
+        # distance and published it
+        self.pltn_controller.start(pltn.START_DELAY)
 
     #############
     # CALLBACKS #
@@ -410,6 +414,7 @@ class Controller(Node):
 
     def odom_cb(self, data: Odometry):
         # the controllers work in the odom frame, like the local waypoints
+        self.last_odom_time = time.monotonic()
         self.speed_now = data.twist.twist.linear.x
         self.vel_y = data.twist.twist.linear.y
         self.yaw_rate = data.twist.twist.angular.z
@@ -579,12 +584,22 @@ class Controller(Node):
     #############
     def control_loop(self):
         acceleration, jerk = 0.0, 0.0
+        odom_age = time.monotonic() - self.last_odom_time
+        odom_lost = odom_age > ODOM_TIMEOUT
+        if odom_lost:
+            self.get_logger().error(f"STOPPED: no odometry from the EKF for {odom_age:.1f} s (/state_estimation/odom)",
+                                    throttle_duration_sec=1.0)
+            if self.mode == "PLTN":
+                self.pltn_controller.stop('no odometry from the EKF')
+
         if self.mode == "MAP":
             speed, steer = self.map_cycle()
         elif self.mode == "PP":
             speed, steer = self.pp_cycle()
         elif self.mode == "PLTN":
             speed, steer = self.pltn_cycle()
+        if odom_lost:
+            speed = 0.0
 
         ack_msg = AckermannDriveStamped()
         ack_msg.header.stamp = self.get_clock().now().to_msg()

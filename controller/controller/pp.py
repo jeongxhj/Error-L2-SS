@@ -61,7 +61,6 @@ class PP_Controller:
         self.wheelbase = wheelbase
 
         # Parameters in the controller
-        self.lateral_error_list = [] # list of squared lateral error 
         self.curr_steering_angle = 0
         self.idx_nearest_waypoint = None # index of nearest waypoint to car
         self.track_length = None
@@ -75,8 +74,6 @@ class PP_Controller:
         self.trailing_command = 2
         self.speed_command = None
         self.curvature_waypoints = 0
-        self.d_vs = np.zeros(10)
-        self.acceleration_command = 0
 
         self.logger_info = logger_info
         self.logger_warn = logger_warn
@@ -97,7 +94,7 @@ class PP_Controller:
         yaw = self.position_in_map[0, 2]
         v = [np.cos(yaw)*self.speed_now, np.sin(yaw)*self.speed_now] 
 
-        # calculate lateral error and lateral error norm (lateral_error, self.lateral_error_list, self.lat_e_norm)
+        # calculate lateral error and lateral error norm
         lat_e_norm, lateral_error = self.calc_lateral_error_norm()
 
         ### LONGITUDINAL CONTROL ###
@@ -171,7 +168,7 @@ class PP_Controller:
         # limit change of steering angle
         threshold = 0.4
         if abs(steering_angle - self.curr_steering_angle) > threshold:
-            self.logger_info(f"[PP Controller] steering angle clipped")
+            self.logger_info("[PP Controller] steering angle clipped")
         steering_angle = np.clip(steering_angle, self.curr_steering_angle - threshold, self.curr_steering_angle + threshold) 
         self.curr_steering_angle = steering_angle
         return steering_angle
@@ -228,7 +225,6 @@ class PP_Controller:
         if(self.state == "TRAILING" and (self.opponent is not None)): #Trailing controller
             speed_command = self.trailing_controller(global_speed)
         else:
-            self.trailing_speed = global_speed
             self.i_gap = 0
             speed_command = global_speed
 
@@ -265,9 +261,6 @@ class PP_Controller:
 
         return self.trailing_command
 
-
-    def distance(self, point1, point2):
-        return np.linalg.norm(point2 - point1)
 
     def acc_scaling(self, steer):
         """
@@ -330,32 +323,6 @@ class PP_Controller:
 
         global_speed *= (1 - lat_e_coeff + lat_e_coeff*np.exp(-lat_e_norm*curv))
         return global_speed
-
-    def speed_adjust_heading(self, speed_command):
-        """
-        Reduce speed from the global_speed based on the heading error.
-        If the difference between the map heading and the actual heading
-        is larger than 20 degrees, the speed gets scaled down linearly up to 0.5x
-
-        Returns:
-            global_speed: the speed we want to follow
-        """
-
-        heading = self.position_in_map[0,2]
-        map_heading = self.waypoint_array_in_map[self.idx_nearest_waypoint, 6]
-        if abs(heading - map_heading) > np.pi: # resolves wrapping issues
-            heading_error = 2*np.pi - abs(heading- map_heading)
-        else:
-            heading_error = abs(heading - map_heading)
-
-        if heading_error < np.pi/9: # 20 degrees error is okay
-            return speed_command
-        elif heading_error < np.pi/2: 
-            scaler = 1 - 0.5* heading_error/(np.pi/2) # scale linearly to 0.5x
-        else:
-            scaler = 0.5
-        self.logger_info(f"[MAP Controller] heading error decreasing velocity by {scaler}")
-        return speed_command * scaler
 
     def nearest_waypoint(self, position, waypoints):
         """

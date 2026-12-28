@@ -1,19 +1,20 @@
-"""논문(Jeong, 2026) 종방향 군집주행 제어기. ROS 의존성 없음: controller_manager가 매 주기 step()을 부른다.
+"""Longitudinal platoon controller of the thesis (Jeong, 2026). No ROS dependency: controller_manager calls step() every
+control cycle.
 
-차량 번호는 논문과 같다.
-    0    : 가상 선두. 기준 신호 y0(t)만 있고 실제 차량은 없다.
-    1    : 첫 번째 실제 차량 (LeaderController). y0를 스스로 만들어 추종한다.
-    2 .. : 후속 차량 (FollowerController). 앞차들의 출력을 통신으로 받는다.
+The vehicles are numbered as in the thesis.
+    0    : virtual leader. Only the reference signal y0(t), there is no such vehicle.
+    1    : first real vehicle (LeaderController). Generates y0 itself and tracks it.
+    2 .. : followers (FollowerController). Receive the outputs of the vehicles ahead over the network.
 
-분산 제어 입력. 논문 식 (6), (9), (21), (26)은 모두 아래 한 식의 특수한 경우다.
+Distributed control input. Equations (6), (9), (21) and (26) of the thesis are all special cases of
     u_i = k * sum_{j in P_i} (y_j - y_i),    P_i = {max(0, i - m), ..., i - 1}
-    m = 1: PF,  m = 2: TPF,  m: mPF
+    m = 1: PF,  m = 2: TPF,  any m: mPF
 
-속도 명령으로 구동되는 차량 v = g / (tau s + 1) * v_cmd (g: DC gain) 위에서의 구현.
-    passive         (3장, y = 속도): v_cmd = (alpha u + beta int(u)) / g
-                                     -> u -> v = (alpha s + beta) / (s (tau s + 1))        식 (20)
-    passivity_short (4장, y = 위치): v_cmd = int(u - kv v)
-                                     -> u -> p = g / (s (tau s^2 + s + g kv))              4.3.1절
+Implementation on a vehicle driven by speed commands, v = g / (tau s + 1) * v_cmd (g: DC gain).
+    passive         (Chapter 3, y = speed):    v_cmd = (alpha u + beta int(u)) / g
+                                               -> u -> v = (alpha s + beta) / (s (tau s + 1))   eq. (20)
+    passivity_short (Chapter 4, y = position): v_cmd = int(u - kv v)
+                                               -> u -> p = g / (s (tau s^2 + s + g kv))         Section 4.3.1
 """
 from dataclasses import dataclass, fields
 import math
@@ -21,46 +22,51 @@ import math
 PASSIVE = 'passive'
 PASSIVITY_SHORT = 'passivity_short'
 
-IDLE = 'IDLE'    # 시작 전. 속도 명령 0, 적분기 0
-ARMED = 'ARMED'  # 시작 명령을 받고 대기 중. 속도 명령 0. 모든 차량이 0으로 되돌린 주행 거리가 서로에게 도착하기를 기다린다
-RUN = 'RUN'      # 실험 중
-STOP = 'STOP'    # 정지 명령 또는 통신 두절. stop_decel로 감속해 멈춘다. 다시 start해야 움직인다
+IDLE = 'IDLE'    # before the start: speed command 0, integrators 0
+ARMED = 'ARMED'  # start command received, speed command 0: waits until the distances that every vehicle has reset to 0
+                 # have reached the others
+RUN = 'RUN'      # experiment running
+STOP = 'STOP'    # stop command or a fault, e.g. lost communication: decelerates at stop_decel to standstill. Only a new
+                 # start leaves it
 
-START_DELAY = 0.5         # ARMED로 기다리는 시간 [s]. 차량마다 시작 명령을 받는 시각의 차이와 통신 지연보다 길어야 한다
-START_MAX_DISTANCE = 2.0  # passivity_short: 출발할 때 앞차의 주행 거리가 이보다 크면 이전 실험의 값으로 보고 출발하지 않는다 [m]
+START_DELAY = 0.5         # time in ARMED [s]. Must exceed the communication delay plus the spread of the times at which
+                          # the vehicles receive the start command
+START_MAX_DISTANCE = 2.0  # [m] passivity_short: a predecessor that reports more than this at the start still sends the
+                          # distance of the previous run, so the vehicle does not start
 
 
 @dataclass
 class PlatoonParams:
-    """pltn_params.yaml의 값. 단위는 SI."""
+    """Values of pltn_params.yaml, in SI units."""
     scheme: str                  # 'passive' | 'passivity_short'
-    vehicle_index: int           # 1 = 첫 차량, 2.. = 후속 차량
+    vehicle_index: int           # 1 = first vehicle, 2.. = followers
     num_predecessors: int        # m. 1 = PF, 2 = TPF
-    k: float                     # 분산 제어 이득
+    k: float                     # distributed control gain
 
-    # 식별한 차량 모델 v = dc_gain / (tau s + 1) * v_cmd
+    # identified vehicle model v = dc_gain / (tau s + 1) * v_cmd
     tau: float
     dc_gain: float
 
-    # passive: 직렬 PD K(s) = alpha s + beta
+    # passive: series PD K(s) = alpha s + beta
     alpha: float
     beta: float
-    # passivity_short: 국소 속도 피드백 a_d = u - kv v
+    # passivity_short: local speed feedback a_d = u - kv v
     kv: float
 
-    # 기준 신호 (가상 선두). 1번 차량만 쓴다
-    ref_scale: float             # passive: 논문 r(t) [m/s]에 곱하는 배율
-    ref_filter_tau: float        # passive: r(t)에 거는 1차 저역통과 시정수 [s]
-    ref_cruise_speed: float      # passivity_short: 순항 속도 [m/s]
-    ref_sine_amplitude: float    # passivity_short: 위치 섭동 진폭 [m]
-    ref_sine_omega: float        # passivity_short: 섭동 각주파수 [rad/s]
-    ref_sine_start: float        # passivity_short: 섭동 시작 시각 [s]
-    ref_sine_end: float          # passivity_short: 섭동 종료 시각 [s]
+    # reference signal (virtual leader), used by vehicle 1 only
+    ref_scale: float             # passive: scale of the r(t) [m/s] of the thesis
+    ref_filter_tau: float        # passive: time constant of the first-order low-pass on r(t) [s]
+    ref_cruise_speed: float      # passivity_short: cruise speed [m/s]
+    ref_sine_amplitude: float    # passivity_short: amplitude of the position perturbation [m]
+    ref_sine_omega: float        # passivity_short: angular frequency of the perturbation [rad/s]
+    ref_sine_start: float        # passivity_short: start time of the perturbation [s]
+    ref_sine_end: float          # passivity_short: end time of the perturbation [s]
 
-    # 안전
-    v_cmd_max: float             # 속도 명령 상한 [m/s]. 닿으면 선형 모델이 깨지므로 닿지 않게 실험을 설계한다
-    stop_decel: float            # STOP 상태의 감속도 [m/s^2]
-    predecessor_timeout: float   # 앞차 출력이 이보다 오래되면 STOP [s]
+    # safety
+    v_cmd_max: float             # upper limit of the speed command [m/s]. Design the experiment so that it is never
+                                 # reached: the linear model does not hold there
+    stop_decel: float            # deceleration in STOP [m/s^2]
+    predecessor_timeout: float   # STOP when the output of a predecessor is older than this [s]
 
     @classmethod
     def from_dict(cls, values):
@@ -85,18 +91,18 @@ class PlatoonParams:
 
 
 def predecessor_indices(vehicle_index, num_predecessors):
-    """P_i: i번 차량이 듣는 앞차 번호. 예) i = 2, m = 2 -> [0, 1],  i = 4, m = 2 -> [2, 3]."""
+    """P_i: the vehicles that vehicle i listens to, e.g. i = 2, m = 2 -> [0, 1] and i = 4, m = 2 -> [2, 3]."""
     return list(range(max(0, vehicle_index - num_predecessors), vehicle_index))
 
 
 def passivity_shortage(dc_gain, tau, kv):
-    """식 (35): G(s) = g / (s (tau s^2 + s + g kv))의 passivity-shortage 정도 epsilon."""
+    """eq. (35): passivity-shortage index epsilon of G(s) = g / (s (tau s^2 + s + g kv))."""
     a = min(dc_gain * kv * tau, 0.5)
     return 2.0 * dc_gain * tau ** 2 / (a * (2.0 * dc_gain * kv * tau - a))
 
 
 def design_report(params):
-    """이득이 논문의 충분조건 안에 있는지 확인한다. (조건 만족 여부, 설명 줄 목록)을 돌려준다."""
+    """Checks the gains against the sufficient conditions of the thesis. Returns (satisfied, list of report lines)."""
     m, lines, ok = params.num_predecessors, [], True
     if params.scheme == PASSIVE:
         bound = params.beta * params.tau
@@ -120,10 +126,11 @@ def design_report(params):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# 기준 신호 (가상 선두, 0번)
+# Reference signal (virtual leader, vehicle 0)
 # ---------------------------------------------------------------------------------------------------------------------
 class VelocityReference:
-    """3장 3.3.3절: r(t) = 2.5t (0~10 s), 30 (10~20 s), 25 (20 s~) [m/s]에 배율을 곱하고 1차 저역통과시킨 y0 = v0."""
+    """Section 3.3.3: y0 = v0 is r(t) = 2.5t (0-10 s), 30 (10-20 s), 25 (from 20 s) [m/s], scaled and passed through a
+    first-order low-pass."""
 
     def __init__(self, scale, filter_tau):
         self.scale, self.filter_tau = scale, filter_tau
@@ -149,7 +156,8 @@ class VelocityReference:
 
 
 class PositionReference:
-    """4장 4.3.2절: 순항 -> 사인 섭동 -> 순항하는 위치 y0 = p0. 논문 값의 1/10이 기본 (20 m/s -> 2 m/s, 2 m -> 0.2 m)."""
+    """Section 4.3.2: position y0 = p0 that cruises, with a sinusoidal perturbation in between. The default is 1/10 of
+    the thesis values (20 m/s -> 2 m/s, 2 m -> 0.2 m)."""
 
     def __init__(self, cruise_speed, amplitude, omega, sine_start, sine_end):
         self.cruise_speed, self.amplitude, self.omega = cruise_speed, amplitude, omega
@@ -170,29 +178,29 @@ class PositionReference:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# 제어기
+# Controllers
 # ---------------------------------------------------------------------------------------------------------------------
 @dataclass
 class VehicleOutput:
-    """한 차량(또는 가상 선두)의 출력. age는 받은 뒤 지난 시간 [s]."""
-    p: float     # 출발 후 주행 거리 [m]
-    v: float     # 속도 [m/s]
+    """Output of a vehicle or of the virtual leader. age: time since it was received [s]."""
+    p: float     # distance traveled since the start [m]
+    v: float     # speed [m/s]
     age: float = 0.0
 
 
 @dataclass
 class PlatoonCommand:
-    v_cmd: float               # /drive로 내보낼 속도 명령 [m/s]
-    u: float = 0.0             # 분산 제어 입력 u_i
+    v_cmd: float               # speed command for /drive [m/s]
+    u: float = 0.0             # distributed control input u_i
     e: float = 0.0             # e_i = y_(i-1) - y_i
     e_l2: float = 0.0          # ||e_i||_L2[0,t]
-    saturated: bool = False    # 속도 명령이 0 또는 v_cmd_max에 걸림
+    saturated: bool = False    # the speed command is clipped at 0 or v_cmd_max
     state: str = IDLE
-    leader: VehicleOutput = None   # 1번 차량만: 가상 선두의 (p0, v0)
+    leader: VehicleOutput = None   # vehicle 1 only: (p0, v0) of the virtual leader
 
 
 class PlatoonController:
-    """선두·후속 공통 부분: 상태 전환, u_i 계산, 속도 명령 생성."""
+    """Common part of the leader and the followers: state transitions, u_i and the speed command."""
 
     def __init__(self, params):
         self.params = params
@@ -204,10 +212,10 @@ class PlatoonController:
         self.v_cmd = 0.0
         self.integral = 0.0      # passive: int(u)
         self.e_sq = 0.0          # int(e^2)
-        self.wait = 0.0          # ARMED로 더 기다릴 시간 [s]
+        self.wait = 0.0          # time left in ARMED [s]
 
     def start(self, delay=0.0):
-        """정지 상태에서 부른다 (논문의 영 초기조건). delay [s] 동안 ARMED로 기다린 뒤 RUN이 된다."""
+        """Call at standstill (zero initial conditions in the thesis). Goes to RUN after delay [s] in ARMED."""
         self._reset()
         self.wait = delay
         self.state, self.stop_reason = (ARMED if delay > 0.0 else RUN), ''
@@ -217,7 +225,7 @@ class PlatoonController:
             self.state, self.stop_reason = STOP, reason
 
     def step(self, dt, p, v, outputs):
-        """dt [s], 자기 주행 거리 p [m]와 속도 v [m/s], outputs = {차량 번호: VehicleOutput}."""
+        """dt [s], own distance traveled p [m] and speed v [m/s], outputs = {vehicle number: VehicleOutput}."""
         prm = self.params
         if self.state == ARMED:
             self.wait -= dt
@@ -237,7 +245,7 @@ class PlatoonController:
                 self.stop(f'no fresh output from vehicle(s) {stale}')
 
         if self.state != RUN:
-            # IDLE이면 이미 0. STOP이면 0까지 일정 감속
+            # already 0 in IDLE, constant deceleration to 0 in STOP
             self.v_cmd = max(0.0, self.v_cmd - prm.stop_decel * dt)
             return PlatoonCommand(v_cmd=self.v_cmd, e_l2=math.sqrt(self.e_sq), state=self.state)
 
@@ -252,7 +260,7 @@ class PlatoonController:
         if passive:
             integral = self.integral + u * dt
             raw = (prm.alpha * u + prm.beta * integral) / prm.dc_gain
-            # 포화된 방향으로는 더 적분하지 않는다 (anti-windup)
+            # anti-windup: no further integration in the direction of the saturation
             if not ((raw > prm.v_cmd_max and u > 0.0) or (raw < 0.0 and u < 0.0)):
                 self.integral = integral
         else:
@@ -265,7 +273,7 @@ class PlatoonController:
 
 
 class LeaderController(PlatoonController):
-    """1번 차량: 가상 선두 y0(t)를 직접 만들어 u_1 = k (y0 - y1)로 추종한다."""
+    """Vehicle 1: generates the virtual leader y0(t) itself and tracks it with u_1 = k (y0 - y1)."""
 
     def __init__(self, params):
         if params.vehicle_index != 1:
@@ -286,14 +294,14 @@ class LeaderController(PlatoonController):
     def step(self, dt, p, v, outputs=None):
         if self.state == RUN:
             self.leader = VehicleOutput(*self.reference.step(dt))
-        # RUN이 아니면 y0를 멈춘 값으로 둔다: 후속 차량이 계속 달려 나가지 않도록
+        # outside RUN y0 is held at standstill, so that the followers do not keep driving
         command = super().step(dt, p, v, {0: self.leader})
         command.leader = self.leader if self.state == RUN else VehicleOutput(self.leader.p, 0.0)
         return command
 
 
 class FollowerController(PlatoonController):
-    """i >= 2번 차량: 통신으로 받은 앞차 출력으로 u_i = k sum_j (y_j - y_i)."""
+    """Vehicles i >= 2: u_i = k sum_j (y_j - y_i) with the received outputs of the predecessors."""
 
     def __init__(self, params):
         if params.vehicle_index < 2:
@@ -306,7 +314,7 @@ def make_controller(params):
 
 
 class DistanceTracker:
-    """프레넷 s (트랙 한 바퀴마다 0으로 돌아감)를 이어 붙여 출발 후 주행 거리로 만든다."""
+    """Distance traveled since the start, unwrapped from the Frenet s, which returns to 0 every lap."""
 
     def __init__(self):
         self.reset()

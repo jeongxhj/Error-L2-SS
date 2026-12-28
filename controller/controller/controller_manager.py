@@ -7,30 +7,28 @@ from stack_master.qos import LATCHED_QOS
 import numpy as np
 from scipy.spatial.transform import Rotation
 from rclpy.node import Node
-from rclpy.client import Client
-from rcl_interfaces.srv import GetParameters
 
 from ament_index_python import get_package_share_directory
 from ackermann_msgs.msg import AckermannDriveStamped
-from f110_msgs.msg import (CarStateStamped, GapData, ObstacleArray, PidData, Wpnt, WpntArray)
-from geometry_msgs.msg import Point, PointStamped, Pose, PoseStamped, Vector3Stamped
-from nav_msgs.msg import Odometry, Path
+from f110_msgs.msg import ObstacleArray, WpntArray
+from geometry_msgs.msg import Point, Vector3Stamped
+from nav_msgs.msg import Odometry
 from sensor_msgs.msg import Imu
 from std_msgs.msg import Bool, Float64, String
-from visualization_msgs.msg import Marker, MarkerArray
+from visualization_msgs.msg import Marker
 from frenet_conversion.frenet_converter import FrenetConverter
 
 from controller.map import MAP_Controller
 from controller.pp import PP_Controller
 from controller import pltn
-from rcl_interfaces.msg import ParameterValue, ParameterType, ParameterDescriptor, FloatingPointRange, IntegerRange, SetParametersResult
+from rcl_interfaces.msg import ParameterType, ParameterDescriptor, FloatingPointRange, SetParametersResult
 from rclpy.parameter import Parameter
 from tf_transformations import quaternion_from_euler
 from tf2_ros import Buffer, TransformListener
 
 from forza_config_ros import get_remote_parameter
 
-from typing import List, Dict, Union
+from typing import List
 
 ODOM_TIMEOUT = 0.3   # [s] stop when /state_estimation/odom (EKF) is older than this
 
@@ -45,7 +43,6 @@ class Controller(Node):
         self.map_path = get_remote_parameter(self, '/global_parameters', 'map_path')
         self.racecar_version = get_remote_parameter(self, '/global_parameters', 'racecar_version')
         self.floor = get_remote_parameter(self, '/global_parameters', 'floor')
-        self.sim = get_remote_parameter(self, '/global_parameters', 'sim')
         self.state_machine_rate = get_remote_parameter(self, 'state_machine', 'rate_hz')
 
         # variables
@@ -53,7 +50,6 @@ class Controller(Node):
         self.state = "GB_TRACK"
 
         self.mode = self.get_parameter('mode').value
-        self.mapping = self.get_parameter('mapping').value
 
         # Publishers
         self.tf_buffer = Buffer()
@@ -64,9 +60,7 @@ class Controller(Node):
         self.steering_pub = self.create_publisher(Marker, 'steering', 10)
         self.lookahead_pub = self.create_publisher(Marker, 'lookahead_point', 10)
         self.trailing_pub = self.create_publisher(Marker, 'trailing_opponent_marker', 10)
-        self.waypoint_pub = self.create_publisher(MarkerArray, 'my_waypoints', 10)
         self.l1_pub = self.create_publisher(Point, 'l1_distance', 10)
-        self.gap_data = self.create_publisher(PidData, '/trailing/gap_data', 10)
 
         self.track_length = None
         self.opponent = None
@@ -76,10 +70,6 @@ class Controller(Node):
         self.map_to_odom_yaw = None  # yaw of the odom frame in map, to compare the car's yaw with the global raceline
         self.position_in_map_frenet = None
         self.waypoint_safety_counter = 0
-
-        # buffers for improved computation
-        self.waypoint_array_buf = MarkerArray()
-        self.markers_buf = [Marker() for _ in range(1000)]
 
         # controller choice
         # TODO having to set prioritize_dyn like this is really ugly.
@@ -102,9 +92,6 @@ class Controller(Node):
             return
 
         # Subscribers
-        # self.create_subscription(Config,
-        # '/l1_param_tuner/parameter_updates',self.l1_params_cb) #l1 param
-        # tuning/updating
         self.create_subscription(String, '/state', self.state_cb, 10)
         self.create_subscription(WpntArray, '/global_waypoints', self.track_length_cb, LATCHED_QOS)
         self.create_subscription(ObstacleArray, '/perception/obstacles', self.obstacle_cb, 10)
@@ -392,7 +379,6 @@ class Controller(Node):
                 self.position_in_map_frenet is not None and len(self.position_in_map_frenet) and \
                 self.track_length is not None:
 
-            self.opponent_s = None
             static_flag = False  # If we have a Static and a Dynamic obstacle we prefer the dynamic
             closest_opp = self.track_length
             for obstacle in data.obstacles:
@@ -416,8 +402,6 @@ class Controller(Node):
         # the controllers work in the odom frame, like the local waypoints
         self.last_odom_time = time.monotonic()
         self.speed_now = data.twist.twist.linear.x
-        self.vel_y = data.twist.twist.linear.y
-        self.yaw_rate = data.twist.twist.angular.z
         x = data.pose.pose.position.x
         y = data.pose.pose.position.y
         rot = Rotation.from_quat([data.pose.pose.orientation.x, data.pose.pose.orientation.y,
@@ -473,18 +457,6 @@ class Controller(Node):
             self.get_logger().warning("[controller_manager] Received no local wpnts. STOPPING!!")
             speed = 0.0
             steering_angle = 0.0
-        self.map_controller.flag1 = False
-
-        # Publish PID data of the Trailing controller for tuning
-        if self.map_controller.flag1:
-            pid_msg = self.create_pid_msg(self.map_controller.gap_should,
-                                          self.map_controller.gap,
-                                          self.map_controller.gap_error,
-                                          self.map_controller.v_diff,
-                                          self.map_controller.i_gap,
-                                          self.map_controller.trailing_command)
-            self.gap_data.publish(pid_msg)
-
         return speed, steering_angle
 
     def pp_cycle(self):
@@ -506,17 +478,6 @@ class Controller(Node):
             self.get_logger().warning("[controller_manager] Received no local wpnts. STOPPING!!")
             speed = 0.0
             steering_angle = 0.0
-        self.pp_controller.flag1 = False
-
-        # Publish PID data of the Trailing controller for tuning
-        if self.pp_controller.flag1:
-            pid_msg = self.create_pid_msg(self.pp_controller.gap_should,
-                                          self.pp_controller.gap,
-                                          self.pp_controller.gap_error,
-                                          self.pp_controller.v_diff,
-                                          self.pp_controller.i_gap,
-                                          self.pp_controller.trailing_command)
-            self.gap_data.publish(pid_msg)
         return speed, steering_angle
 
     def pltn_cycle(self):
@@ -567,17 +528,6 @@ class Controller(Node):
         msg.header.stamp = stamp
         msg.vector.x, msg.vector.y, msg.vector.z = float(x), float(y), float(z)
         return msg
-
-    def create_pid_msg(self, should, actual, error, d_value, i_value, input):
-        pid_msg = PidData()
-        pid_msg.header.stamp = self.get_clock().now().to_msg()
-        pid_msg.should = should
-        pid_msg.actual = actual
-        pid_msg.error = error
-        pid_msg.d_value = d_value
-        pid_msg.i_value = i_value
-        pid_msg.input = input
-        return pid_msg
 
     #############
     # MAIN LOOP #
@@ -636,33 +586,6 @@ class Controller(Node):
         lookahead_marker.pose.orientation.z = quaternions[2]
         lookahead_marker.pose.orientation.w = quaternions[3]
         self.steering_pub.publish(lookahead_marker)
-
-    def set_waypoint_markers(self, waypoints):
-        wpnt_id = 0
-
-        for waypoint in waypoints:
-            waypoint_marker = self.markers_buf[wpnt_id]
-            waypoint_marker.header.frame_id = "map"
-            waypoint_marker.header.stamp = self.get_clock().now().to_msg()
-            waypoint_marker.type = 2
-            waypoint_marker.scale.x = 0.1
-            waypoint_marker.scale.y = 0.1
-            waypoint_marker.scale.z = 0.1
-            waypoint_marker.color.r = 0.0
-            waypoint_marker.color.g = 0.0
-            waypoint_marker.color.b = 1.0
-            waypoint_marker.color.a = 1.0
-            waypoint_marker.pose.position.x = waypoint[0]
-            waypoint_marker.pose.position.y = waypoint[1]
-            waypoint_marker.pose.position.z = 0.0
-            waypoint_marker.pose.orientation.x = 0.0
-            waypoint_marker.pose.orientation.y = 0.0
-            waypoint_marker.pose.orientation.z = 0.0
-            waypoint_marker.pose.orientation.w = 1.0
-            waypoint_marker.id = wpnt_id + 1
-            wpnt_id += 1
-        self.waypoint_array_buf.markers = self.markers_buf[:wpnt_id]
-        self.waypoint_pub.publish(self.waypoint_array_buf)
 
     def set_lookahead_marker(self, lookahead_point, id):
         lookahead_marker = Marker()

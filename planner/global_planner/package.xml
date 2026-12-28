@@ -7,8 +7,29 @@
   <maintainer email="nicolas.baumann@pbl.ee.ethz.ch">ForzaETH</maintainer>
   <license>MIT</license>
 
-  <exec_depend>stack_master</exec_depend>
+  <exec_depend>ros2launch</exec_depend>
+  <depend>rclpy</depend>
+
+  <!-- trajectory_planning_helpers, quadprog and global_racetrajectory_optimization are installed with pip, see .setup/ -->
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>cartographer_ros_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>rosidl_runtime_py</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>tf2_ros_py</exec_depend>
+  <exec_depend>tf_transformations</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+  <exec_depend>python3-matplotlib</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
+  <exec_depend>python3-skimage</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+
+  <exec_depend>f110_msgs</exec_depend>
   <exec_depend>forza_config_ros</exec_depend>
+  <exec_depend>stack_master</exec_depend>
 
   <export>
     <build_type>ament_python</build_type>

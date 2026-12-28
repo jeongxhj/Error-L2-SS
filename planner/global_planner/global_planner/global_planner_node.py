@@ -209,7 +209,8 @@ class GlobalPlannerNode(Node):
         iqp_centerline_path = os.path.join(track_path_root, 'map_centerline')
         sp_centerline_path = os.path.join(track_path_root, 'map_centerline_2')
 
-        cent_with_dist = add_dist_to_cent(centerline_smooth=centerline_smooth,
+        centerline_cells = (centerline_meter_int - [self.map_origin.x, self.map_origin.y]) / self.map_resolution
+        cent_with_dist = add_dist_to_cent(centerline_smooth=centerline_cells,
                                           centerline_meter=centerline_meter_int,
                                           map_resolution=self.map_resolution,
                                           safety_width=self.safety_width,
@@ -223,14 +224,9 @@ class GlobalPlannerNode(Node):
         _, centerline_markers = write_centerline(cent_with_dist)
 
         self.get_logger().info('Start Global Trajectory optimization with iterative minimum curvature...')
-        try:
-            global_trajectory_iqp, bound_r_iqp, bound_l_iqp, est_t_iqp = trajectory_optimizer(
-                input_path=self.input_path, veh_params=self.veh_params, track_name=iqp_centerline_path, curv_opt_type='mincurv_iqp', safety_width=self.safety_width, plot=(
-                    self.show_plots))
-        except RuntimeError as e:
-            self.get_logger().warn(f"Error during iterative minimum curvature optimization, error: {e}")
-            self.get_logger().info('Try again later!')
-            return False
+        global_trajectory_iqp, bound_r_iqp, bound_l_iqp, est_t_iqp = trajectory_optimizer(
+            input_path=self.input_path, veh_params=self.veh_params, track_name=iqp_centerline_path, curv_opt_type='mincurv_iqp', safety_width=self.safety_width, plot=(
+                self.show_plots))
 
         self.map_info_str += f'IQP estimated lap time: {round(est_t_iqp, 4)}s; '
         self.map_info_str += f'IQP maximum speed: {round(np.amax(global_trajectory_iqp[:, 5]), 4)}m/s; '
@@ -239,6 +235,8 @@ class GlobalPlannerNode(Node):
         if self.watershed:
             bound_r_iqp = bound_r_water
             bound_l_iqp = bound_l_water
+        # the watershed labels right/left for the direction of the initial pose, the optimizer for the driving direction
+        flip_bounds = self.reverse_mapping and self.watershed
 
         bounds_markers = publish_track_bounds(bound_r_iqp, bound_l_iqp, reverse=False)
 
@@ -248,7 +246,7 @@ class GlobalPlannerNode(Node):
                                                  centerline=centerline_meter_int,
                                                  safety_width=self.safety_width,
                                                  show_plots=self.show_plots,
-                                                 reverse=self.reverse_mapping)
+                                                 reverse=flip_bounds)
 
         global_traj_wpnts_iqp, global_traj_markers_iqp = _create_wpnts_markers(trajectory=global_trajectory_iqp,
                                                                                    d_right=d_right_iqp,
@@ -270,7 +268,7 @@ class GlobalPlannerNode(Node):
                                                centerline=centerline_meter_int,
                                                safety_width=self.safety_width,
                                                show_plots=self.show_plots,
-                                               reverse=self.reverse_mapping)
+                                               reverse=flip_bounds)
         centerline_waypoints, _ = _create_wpnts_markers(trajectory=global_trajectory_cl,
                                                         d_right=d_right_cl,
                                                         d_left=d_left_cl,
@@ -297,9 +295,9 @@ class GlobalPlannerNode(Node):
                                               safety_width=self.safety_width_sp,
                                               show_plots=self.show_plots,
                                               dist_transform=None,
-                                              bound_r=bound_r_water,
-                                              bound_l=bound_l_water,
-                                              reverse=self.reverse_mapping)
+                                              bound_r=bound_r_iqp,
+                                              bound_l=bound_l_iqp,
+                                              reverse=flip_bounds)
 
         _, new_centerline_markers = write_centerline(new_cent_with_dist, sp_bool=True)
 
@@ -326,7 +324,7 @@ class GlobalPlannerNode(Node):
                                                centerline=centerline_meter_int,
                                                safety_width=self.safety_width_sp,
                                                show_plots=self.show_plots,
-                                               reverse=self.reverse_mapping)
+                                               reverse=flip_bounds)
 
         global_traj_wpnts_sp, global_traj_markers_sp = _create_wpnts_markers(trajectory=global_trajectory_sp,
                                                                                  d_right=d_right_sp,
@@ -386,8 +384,12 @@ def _create_wpnts_markers(trajectory: np.ndarray,
 def main(args=None):
     rclpy.init(args=args)
     node = GlobalPlannerNode()
-    node.plan()
-    rclpy.spin_once(node)
+    try:
+        node.plan()
+    except RuntimeError as e:  # no solution, e.g. the track is narrower than the safety width
+        node.get_logger().error(f"Global trajectory optimization failed: {e}")
+        raise SystemExit(1)
+    rclpy.spin(node)  # keeps the latched topics available for rviz and the sector slicers
     node.destroy_node()
     rclpy.shutdown()
 

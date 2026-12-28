@@ -3,7 +3,7 @@ import select
 import termios
 import tty
 import os
-import shutil
+from datetime import datetime
 
 import yaml
 import cv2
@@ -45,6 +45,7 @@ class MappingNode(Node):
         self.map_occupancy_grid = None
         self.pose_valid = False
         self.initial_position = None
+        self.map_saved = False
 
         # Pose comes from TF, not from an odometry topic, so whatever SLAM is
         # publishing map->base_link defines the start pose written into the map.
@@ -67,15 +68,15 @@ class MappingNode(Node):
         
         self.create_timer(1 / self.rate, self.loop)
 
-    def get_key(self):
-        """Wait for a key press on the terminal and return it."""
+    def get_keys(self) -> str:
+        """Return the keys pressed in the terminal since the last call, waits up to 0.1 s for one."""
         
         try:
-            tty.setraw(self._tty.fileno())
+            # cbreak instead of raw: Ctrl-C keeps stopping the whole launch
+            # TCSADRAIN: do not drop the keys pressed while the plot was updated
+            tty.setcbreak(self._tty.fileno(), termios.TCSADRAIN)
             rlist, _, _ = select.select([self._tty], [], [], 0.1)
-            if rlist:
-                return self._tty.read(1)
-            return None
+            return os.read(self._tty.fileno(), 64).decode(errors='ignore') if rlist else ''
         finally:
             termios.tcsetattr(self._tty, termios.TCSADRAIN, self._old_settings)
             
@@ -172,8 +173,13 @@ class MappingNode(Node):
                 "saving the map with initial_pose (0, 0, 0).")
             self.initial_position = (0.0, 0.0, 0.0)
 
-        _check_default_map(self.map_name, self.map_dir, get_data_path('maps/backup'), self.get_logger().warn)
-        os.makedirs(self.map_dir)
+        # never overwrite the map of an earlier session, move its folder away
+        if self.map_dir.exists() and not self.map_saved:
+            backup_dir = self.map_dir.with_name(f"{self.map_name}_backup_{datetime.now():%Y%m%d_%H%M%S}")
+            self.map_dir.rename(backup_dir)
+            self.get_logger().warn(f"Map '{self.map_name}' already exists. Moved the old map to {backup_dir}")
+        self.map_dir.mkdir(parents=True, exist_ok=True)
+        self.map_saved = True
  
         self.get_logger().info(f'Successfully created the folder {self.map_dir}')
         self.filter_map_occupancy_grid()
@@ -223,31 +229,14 @@ class MappingNode(Node):
                     once=True,
                 )
         
-        key = self.get_key()
-        if key and key == '\x03':  # Ctrl-C
-            self.get_logger().info("Ctrl-C detected, shutting down.")
-            self.destroy_node()
-            rclpy.shutdown()
-        if key and key == 'y':
+        if 'y' in self.get_keys():
             self.save_map()
-            
-            
-        
 
     def destroy_node(self):
         """Clean up the terminal settings before shutting down."""
         
         self._tty.close()
         super().destroy_node()
-
-def _check_default_map(map_name: str, map_dir: str, backup_dir: str, logwarn) -> None:
-    if map_name == 'latest':
-        if map_dir.exists():
-            if backup_dir.exists():
-                shutil.rmtree(backup_dir)
-            shutil.move(str(map_dir), str(backup_dir))
-            logwarn(f"Map directory already exists. Backed up the old map to {backup_dir}")
-            
 
 def _save_map_to_directory(
     map_dir: str,
@@ -278,9 +267,12 @@ def main(args=None):
     
     rclpy.init(args=args)
     node = MappingNode()
-    rclpy.spin(node)
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
     node.destroy_node()
-    rclpy.shutdown()
+    rclpy.try_shutdown()
 
 
 if __name__ == '__main__':

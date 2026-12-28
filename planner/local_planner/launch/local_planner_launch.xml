@@ -1,7 +1,7 @@
 <launch>
     <arg name="raceline" default="mincurv" description="'mincurv' / 'shortest_path' / 'centerline'" />
     <arg name="sim_opp" default="False" description="True to remap topics to the simulated opponent ones" />
-    <arg name="ot_planner" default="spliner" description="'spliner' (frenet / graph_based / predictive_spliner planners are not ported to ROS2) -> must match the overtake planner that is launched" />
+    <arg name="ot_planner" default="spliner" description="'spliner': overtake on /planner/avoidance/otwpnts, anything else: on /global_waypoints/overtaking" />
     <group>
         <set_remap from="/state" to="/opp_racecar/state" if="$(var sim_opp)" />
         <set_remap from="/state_estimation/odom" to="/opp_racecar/odom" if="$(var sim_opp)" />

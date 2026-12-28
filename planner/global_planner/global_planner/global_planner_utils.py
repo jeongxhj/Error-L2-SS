@@ -414,7 +414,7 @@ def add_dist_to_cent(centerline_smooth: np.ndarray,
     Parameters
     ----------
     centerline_smooth : np.ndarray
-        Smooth centerline in cells (not meters)
+        Smooth centerline in cells (not meters), the same points as centerline_meter
     centerline_meter : np.ndarray
         Smooth centerline in meters (not cells)
     map_resolution : float
@@ -442,9 +442,6 @@ def add_dist_to_cent(centerline_smooth: np.ndarray,
     if dist_transform is not None:
         width_track_right = dist_transform[centerline_smooth[:, 1].astype(int),
                                            centerline_smooth[:, 0].astype(int)] * map_resolution
-        if len(width_track_right) != len(centerline_meter):
-            width_track_right = np.interp(np.arange(0, len(centerline_meter)), np.arange(0, len(width_track_right)),
-                                          width_track_right)
         width_track_left = width_track_right
     elif bound_r is not None and bound_l is not None:
         width_track_right, width_track_left = dist_to_bounds(centerline_meter, bound_r, bound_l,

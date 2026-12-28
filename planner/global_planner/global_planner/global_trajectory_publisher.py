@@ -12,7 +12,7 @@ from .readwrite_global_waypoints import read_global_waypoints
 
 class GlobalRepublisher(Node):
     """
-    Node for publishing the global waypoints/markers and track bounds markers frequently after they have been calculated
+    Node for publishing the global waypoints/markers and track bounds markers from the global_waypoints.json of a map
     """
     def __init__(self):
         super().__init__('global_republisher_node', allow_undeclared_parameters=True, automatically_declare_parameters_from_overrides=True)
@@ -21,10 +21,6 @@ class GlobalRepublisher(Node):
         self.glb_wpnts = None
         self.track_bounds = None
         self.publish_markers = self.get_parameter('publish_markers').get_parameter_value().bool_value
-
-
-        #Declare local ros params
-        self.declare_parameter(name='track_length', value=6.9)
 
         self.glb_wpnts_pub = self.create_publisher(WpntArray, '/global_waypoints', LATCHED_QOS)
         if self.publish_markers:
@@ -58,13 +54,6 @@ class GlobalRepublisher(Node):
         self.est_lap_time = None
         self.est_lap_time_pub = self.create_publisher(Float32, 'estimated_lap_time', LATCHED_QOS)
 
-        # graph lattice
-        self.publish_lattice = self.get_parameter('publish_lattice').get_parameter_value().bool_value
-        if self.publish_lattice:
-            self.get_logger().info("Global Republisher: Publishing graph lattice")
-            self.graph_lattice = None
-            self.lattice_pub = self.create_publisher(MarkerArray, '/lattice_viz', LATCHED_QOS)
-
         # Read info from json file if it is provided, so everything is always published
         map_path = self.get_parameter('map_path').get_parameter_value().string_value
         if map_path:
@@ -82,39 +71,6 @@ class GlobalRepublisher(Node):
 
         # latched, so publishing once is enough
         self.global_republisher()
-
-    def glb_wpnts_cb(self, msg):
-        self.glb_wpnts = msg
-        track_length = msg.wpnts[-1].s_m
-        gb_len = rclpy.Parameter('track_length', rclpy.Parameter.Type.DOUBLE, track_length)
-        self.set_parameters([gb_len])
-
-    def glb_markers_cb(self, msg):
-        self.glb_markers = msg
-
-    def glb_sp_wpnts_cb(self, msg):
-        self.glb_sp_wpnts = msg
-
-    def glb_sp_markers_cb(self, msg):
-        self.glb_sp_markers = msg
-
-    def centerline_wpnt_cb(self, msg):
-        self.centerline_wpnts = msg
-
-    def centerline_markers_cb(self, msg):
-        self.centerline_markers = msg
-
-    def bounds_cb(self, msg):
-        self.track_bounds = msg
-
-    def map_info_cb(self, msg):
-        self.map_infos = msg
-
-    def est_lap_time_cb(self, msg):
-        self.est_lap_time = msg
-
-    def lattice_cb(self, msg):
-        self.graph_lattice = msg
 
     def global_republisher(self):
 
@@ -147,10 +103,6 @@ class GlobalRepublisher(Node):
             self.map_info_pub.publish(self.map_infos)
         if self.est_lap_time is not None:
             self.est_lap_time_pub.publish(self.est_lap_time)
-
-        # Publish lattice
-        if self.publish_lattice and self.graph_lattice is not None and hasattr(self, 'lattice_pub'):
-            self.lattice_pub.publish(self.graph_lattice)
 
 
 

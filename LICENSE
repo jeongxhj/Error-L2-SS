@@ -29,3 +29,5 @@ planner/global_planner/global_planner/global_racetrajectory_optimization (LGPL-3
 Exception: base_system/f1tenth_system/teleop_tools (from ros-teleop/teleop_tools) is not covered by the MIT license of
 base_system/f1tenth_system. It is distributed under the BSD license, except
 joy_teleop/launch/example.launch.py (Apache-2.0), as stated in its source files.
+stack_master/stack_master/parameter_event_handler.py (from ros2/rclpy, Copyright 2023 Open Source Robotics Foundation,
+Inc.) is distributed under the Apache License 2.0, as stated in the file.

@@ -1,8 +1,10 @@
-"""controller/pltn.py를 ROS 없이 검증한다: 1차 속도 루프 차량 N대 + 40 Hz 제어 + 통신 1주기 지연.
+"""Checks controller/pltn.py without ROS: N vehicles with a first-order speed loop, 40 Hz control and a communication
+delay of one control cycle.
 
     python3 platooning/pltn_sim_check.py
 
-차량: v' = (dc_gain * v_cmd - v) / tau (1 kHz 적분). 제어기와 기준 신호는 실차에서 쓰는 pltn.py 그대로다.
+Vehicle: v' = (dc_gain * v_cmd - v) / tau, integrated at 1 kHz. The controller and the reference signals are the pltn.py
+that runs on the vehicles.
 """
 import math
 import os
@@ -20,19 +22,19 @@ DT, TC, T_END = 0.001, 0.025, 45.0
 
 
 def run(n_vehicles=5, delay_ticks=1, **overrides):
-    """(||e_i|| 목록 (i = 1..N), 최대 속도 명령, 포화 주기 수)."""
+    """(list of ||e_i|| for i = 1..N, peak speed command, number of saturated cycles)."""
     ctrls = [make_controller(PlatoonParams.from_dict({**BASE, **overrides, 'vehicle_index': i}))
              for i in range(1, n_vehicles + 1)]
     for c in ctrls:
         c.start()
     p, v, v_cmd = [0.0] * n_vehicles, [0.0] * n_vehicles, [0.0] * n_vehicles
     plant = ctrls[0].params
-    history = [[VehicleOutput(0.0, 0.0)] * (n_vehicles + 1)]     # 제어 주기마다의 [y0, y1, .., yN]
+    history = [[VehicleOutput(0.0, 0.0)] * (n_vehicles + 1)]     # [y0, y1, .., yN] of every control cycle
     cmds, v_cmd_peak, saturated = [None] * n_vehicles, 0.0, 0
     every = round(TC / DT)
     for n in range(round(T_END / DT)):
         if n % every == 0:
-            # 1번 차량이 y0를 만들고, 후속 차량은 delay_ticks 주기 전에 발행된 출력을 받는다
+            # vehicle 1 generates y0, the followers receive the outputs published delay_ticks cycles ago
             cmds[0] = ctrls[0].step(TC, p[0], v[0])
             history.append([cmds[0].leader] + [VehicleOutput(p[i], v[i]) for i in range(n_vehicles)])
             received = history[max(0, len(history) - 1 - delay_ticks)]

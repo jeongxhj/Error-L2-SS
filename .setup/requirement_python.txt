@@ -1,5 +1,5 @@
 # Error-L2-SS (ros2-humble) Python 의존성
-# 설치:  pip install -r python_req.txt
+# 설치:  pip install -r requirement_python.txt
 # 확인:  pip check
 # 기준:  2026-11-22 pip freeze 결과로 버전 고정
 
@@ -47,7 +47,7 @@ PyOpenGL==3.1.10
 # ------------------------------------------------------------
 # Global planner
 # ------------------------------------------------------------
-# trajectory-planning-helpers==0.79 는 여기 적지 않고 gb_opt_setup.sh 가 --no-deps 로 설치한다.
+# trajectory-planning-helpers==0.79 는 여기 적지 않고 install_global_planner.sh 가 --no-deps 로 설치한다.
 # 이 패키지가 quadprog==0.1.7 을 강제하는데, 0.1.7 은 Python 3.10용 완성본(wheel)이 없어 직접 컴파일되고
 # 그 결과물이 깨진다 (import 시 undefined symbol qpgen2_). 같은 파일에 둘 다 적으면 pip 가 설치를 거부한다.
 # pip check 가 이 둘의 버전 불일치를 알리지만 정상이다.

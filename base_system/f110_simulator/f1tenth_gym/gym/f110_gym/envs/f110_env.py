@@ -108,8 +108,6 @@ class F110Env(gym.Env):
                 self.map_path = os.path.dirname(os.path.abspath(__file__)) + '/maps/berlin.yaml'
             elif self.map_name == 'skirk':
                 self.map_path = os.path.dirname(os.path.abspath(__file__)) + '/maps/skirk.yaml'
-            elif self.map_name == 'levine':
-                self.map_path = os.path.dirname(os.path.abspath(__file__)) + '/maps/levine.yaml'
             else:
                 self.map_path = self.map_name + '.yaml'
         except:

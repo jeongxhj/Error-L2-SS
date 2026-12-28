@@ -13,7 +13,6 @@
   <depend>urg_node</depend>
   <depend>joy_linux</depend>
   <depend>joy_teleop</depend>
-  <depend>rosbridge_server</depend>
   <depend>vesc</depend>
   <depend>std_msgs</depend>
   

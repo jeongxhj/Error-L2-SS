@@ -40,7 +40,7 @@ A ROS package adds the package lookup and the layout, nothing else:
 # ROS 1
 root = rospkg.RosPack().get_path("stack_master") + "/config"
 # ROS 2 (the config folder is not mirrored into the install space, hence the source tree)
-root = Path(get_package_share_directory("stack_master")).parents[3] / "src/race_stack/stack_master/config"
+root = Path(get_package_share_directory("stack_master")).parents[3] / "src/Error-L2-SS/stack_master/config"
 
 def load_car_config_ros(car):
     return load_car_config(f"{root}/{car}/car_model.yaml")

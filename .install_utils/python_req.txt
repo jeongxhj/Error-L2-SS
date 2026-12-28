@@ -1,4 +1,4 @@
-# race_stack (ros2-humble) Python 의존성
+# Error-L2-SS (ros2-humble) Python 의존성
 # 설치:  pip install -r python_req.txt
 # 확인:  pip check
 # 기준:  2026-11-22 pip freeze 결과로 버전 고정

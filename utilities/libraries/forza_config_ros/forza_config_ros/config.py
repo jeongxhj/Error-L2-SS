@@ -19,7 +19,7 @@ def get_stack_master_path(subpath: str = '') -> Path:
     stack_master's config folder is not fully mirrored into the install space.
     Results written here (sysid) land next to the code and can be committed.
     """
-    return Path(get_package_share_directory('stack_master')).parents[3] / 'src/race_stack/stack_master' / subpath
+    return Path(get_package_share_directory('stack_master')).parents[3] / 'src/Error-L2-SS/stack_master' / subpath
 
 
 def car_config_dir(racecar_version: str) -> Path:

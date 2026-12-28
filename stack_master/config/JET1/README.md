@@ -66,7 +66,7 @@
   colcon build --packages-select stack_master
   ```
 - **예외:** `pacejka/`, `LUT/`와, 글로벌 플래너·sysid 도구가 읽는 `car_model.yaml`은 `src` 폴더 원본에서 직접 읽는다. 저장 후 재시작만 하면 된다.
-- **폴더 이름:** 위 예외 경로와 맵 경로가 `<ws>/src/race_stack/stack_master`로 고정되어 있다. 저장소 이름이 달라도 `src` 아래 폴더 이름은 `race_stack`이어야 한다.
+- **폴더 이름:** 위 예외 경로와 맵 경로가 `<ws>/src/Error-L2-SS/stack_master`로 고정되어 있다. `src` 아래 폴더 이름은 `Error-L2-SS`여야 한다.
 - **실행 중 조정:** `l1_params.yaml`의 제어기 값은 실행 중에 바꿔볼 수 있다. 파일에는 저장되지 않으므로 확정한 값은 yaml에 직접 적는다.
   ```shell
   ros2 param set /controller_manager m_l1 0.6

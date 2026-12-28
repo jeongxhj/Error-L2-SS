@@ -41,7 +41,7 @@
 
     <!-- rviz config from the src folder (not installed), so saving in RViz edits the repo file -->
     <node if="$(var rviz)" pkg="rviz2" exec="rviz2" name="rviz2"
-        args="-d $(find-pkg-prefix stack_master)/../../src/race_stack/stack_master/viz/head_to_head.rviz" />
+        args="-d $(find-pkg-prefix stack_master)/../../src/Error-L2-SS/stack_master/viz/head_to_head.rviz" />
 
     <!-- only raw sensor topics. A substitution is one argv token, so the optional topics are
          single tokens; /unused is simply not in the bag. Keep in sync with state_estimation/eval/run_eval.py -->

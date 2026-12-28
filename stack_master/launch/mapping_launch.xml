@@ -5,7 +5,7 @@
     <arg name="map_name" description="Name of the map to be created" default="latest"/>
 
     <!-- Crawl backwards to find the maps in the src folder. -->
-    <let name="map_src_path" value="$(find-pkg-prefix stack_master)/../../src/race_stack/stack_master/maps/$(var map_name)" />
+    <let name="map_src_path" value="$(find-pkg-prefix stack_master)/../../src/Error-L2-SS/stack_master/maps/$(var map_name)" />
 
     <!-- ON PHYSICAL SYSTEM -->
     <node pkg="global_planner" exec="mapping_node" name="mapping_node" output="screen" emulate_tty="true">

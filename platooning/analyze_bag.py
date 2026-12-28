@@ -1,8 +1,8 @@
 """Report of a recorded platoon run: the speeds, the errors e_i and the string stability check.
 
 Record on the base station (ROS_DOMAIN_ID=40) while the platoon runs, into bags/, which git ignores:
-    ros2 bag record -e '/platoon/.*' -o ~/ws/src/race_stack/bags/run01
-then, in ~/ws/src/race_stack with ROS 2 Humble sourced and its Python (/usr/bin/python3 if another python3 comes
+    ros2 bag record -e '/platoon/.*' -o ~/ws/src/Error-L2-SS/bags/run01
+then, in ~/ws/src/Error-L2-SS with ROS 2 Humble sourced and its Python (/usr/bin/python3 if another python3 comes
 first in PATH):
     python3 platooning/analyze_bag.py bags/run01 --m 1
 

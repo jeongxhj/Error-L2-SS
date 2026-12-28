@@ -138,12 +138,12 @@ and `predecessor_timeout` counts from that stamp.
 ## Setup
 
 Ubuntu 22.04 with ROS 2 Humble, on the vehicles and on the base station. The scripts expect the
-workspace `~/ws` with this repository in `~/ws/src/race_stack`.
+workspace `~/ws` with this repository in `~/ws/src/Error-L2-SS`.
 
 ```bash
 mkdir -p ~/ws/src && cd ~/ws/src
-git clone https://github.com/jeongxhj/Error-L2-SS.git race_stack
-cd race_stack/.install_utils
+git clone https://github.com/jeongxhj/Error-L2-SS.git
+cd Error-L2-SS/.install_utils
 xargs sudo apt-get install -y < linux_req.txt   # ROS packages (rmw_zenoh, Cartographer, ...) and tools
 pip3 install -r python_req.txt                   # pinned Python dependencies
 bash gb_opt_setup.sh                             # global trajectory optimization, used by the global planner
@@ -213,7 +213,7 @@ On each vehicle, in four terminals, starting with the router. Give it the IPs of
 this vehicle in the table under [Communication](#communication):
 
 ```bash
-~/ws/src/race_stack/stack_master/scripts/run_zenoh.sh <base station IP> <JET1 IP> ...
+~/ws/src/Error-L2-SS/stack_master/scripts/run_zenoh.sh <base station IP> <JET1 IP> ...
 ros2 launch stack_master base_system_launch.xml map_name:=<map>
 ros2 launch stack_master time_trials_launch.xml ctrl_algo:=PLTN
 ros2 launch car_to_car_sync platoon_bridge_launch.xml
@@ -226,9 +226,9 @@ planner.
 On the base station:
 
 ```bash
-~/ws/src/race_stack/stack_master/scripts/run_zenoh.sh
+~/ws/src/Error-L2-SS/stack_master/scripts/run_zenoh.sh
 ros2 launch car_to_car_sync platoon_bridge_launch.xml role:=base
-ros2 bag record -e '/platoon/.*' -o ~/ws/src/race_stack/bags/<run>
+ros2 bag record -e '/platoon/.*' -o ~/ws/src/Error-L2-SS/bags/<run>
 ```
 
 The routers keep retrying until the other machines are up, so the machines can be started in any order.
@@ -262,7 +262,7 @@ topics together with the map in use.
 
 ### 5. Analysis
 
-On the base station, in `~/ws/src/race_stack` with ROS 2 sourced (use `/usr/bin/python3` if conda or a
+On the base station, in `~/ws/src/Error-L2-SS` with ROS 2 sourced (use `/usr/bin/python3` if conda or a
 venv comes first in `PATH`):
 
 ```bash

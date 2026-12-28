@@ -105,7 +105,7 @@ public:
   /**
    * Gets the status of the serial interface to the VESC.
    *
-   * @return Returns true if the serial port is open, false otherwise.
+   * @return Returns true if the serial port is open and was not unplugged, false otherwise.
    */
   bool isConnected() const;
 

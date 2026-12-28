@@ -38,6 +38,7 @@
 #include <vesc_msgs/msg/vesc_state_stamped.hpp>
 #include <vesc_msgs/msg/vesc_imu.hpp>
 #include <vesc_msgs/msg/vesc_imu_stamped.hpp>
+#include <atomic>
 #include <chrono>
 #include <experimental/optional>
 #include <memory>
@@ -60,6 +61,7 @@ class VescDriver
 {
 public:
   explicit VescDriver(const rclcpp::NodeOptions & options);
+  ~VescDriver();
 
 private:
   // interface to the VESC
@@ -129,6 +131,7 @@ private:
   driver_mode_t driver_mode_;           ///< driver state machine mode (state)
   int fw_version_major_;                ///< firmware major version reported by vesc
   int fw_version_minor_;                ///< firmware minor version reported by vesc
+  std::atomic<int> unanswered_polls_{0};  ///< timer periods since the last packet of the vesc
 
   // ROS callbacks
   void brakeCallback(const Float64::SharedPtr brake);

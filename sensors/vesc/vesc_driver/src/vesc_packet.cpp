@@ -36,12 +36,25 @@
 #include <string>
 #include <cmath>
 
-#include "vesc_driver/datatypes.hpp"
 #include "vesc_driver/vesc_packet_factory.hpp"
 
 
 namespace vesc_driver
 {
+
+/** Command numbers of the VESC serial protocol that this driver uses, first byte of the payload */
+enum
+{
+  COMM_FW_VERSION = 0,
+  COMM_GET_VALUES = 4,
+  COMM_SET_DUTY = 5,
+  COMM_SET_CURRENT = 6,
+  COMM_SET_CURRENT_BRAKE = 7,
+  COMM_SET_RPM = 8,
+  COMM_SET_POS = 9,
+  COMM_SET_SERVO_POS = 12,
+  COMM_GET_IMU_DATA = 65
+};
 
 constexpr CRC::Parameters<crcpp_uint16, 16> VescFrame::CRC_TYPE;
 

@@ -30,14 +30,21 @@
 
 #include "vesc_driver/vesc_interface.hpp"
 
+#include <fcntl.h>
+#include <poll.h>
+#include <unistd.h>
+
 #include <algorithm>
+#include <atomic>
 #include <cassert>
+#include <cerrno>
 #include <iomanip>
 #include <iostream>
 #include <memory>
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -58,7 +65,9 @@ public:
   void on_configure();
   void connect(const std::string & port);
 
-  bool packet_thread_run_;
+  std::atomic<bool> packet_thread_run_{false};
+  std::atomic<bool> connection_lost_{false};
+  int poll_fd_ = -1;  // same device as the serial driver, which can only read without a timeout
   std::unique_ptr<std::thread> packet_thread_;
   PacketHandlerFunction packet_handler_;
   ErrorHandlerFunction error_handler_;
@@ -82,7 +91,20 @@ void VescInterface::Impl::packet_creation_thread()
 {
   static auto temp_buffer = Buffer(2048, 0);
   while (packet_thread_run_) {
-    const auto bytes_read = serial_driver_->port()->receive(temp_buffer);
+    // wait for data with a timeout, so that disconnect() does not depend on an answer of the VESC
+    pollfd input{poll_fd_, POLLIN, 0};
+    const int ready = poll(&input, 1, 100);
+    if (ready == 0 || (ready < 0 && errno == EINTR)) {
+      continue;
+    }
+    size_t bytes_read = 0;
+    try {
+      bytes_read = serial_driver_->port()->receive(temp_buffer);
+    } catch (const std::exception & e) {
+      error_handler_(std::string("Lost the connection to the VESC, ") + e.what());
+      connection_lost_ = true;
+      return;
+    }
     buffer_.reserve(buffer_.size() + temp_buffer.size());
     buffer_.insert(buffer_.end(), temp_buffer.begin(), temp_buffer.begin() + bytes_read);
     int bytes_needed = VescFrame::VESC_MIN_FRAME_SIZE;
@@ -156,6 +178,13 @@ void VescInterface::Impl::connect(const std::string & port)
   if (!serial_driver_->port()->is_open()) {
     serial_driver_->port()->open();
   }
+  poll_fd_ = ::open(port.c_str(), O_RDONLY | O_NOCTTY | O_NONBLOCK);
+  if (poll_fd_ < 0) {
+    const std::system_error error(errno, std::generic_category(), "open");
+    serial_driver_->port()->close();
+    throw error;
+  }
+  connection_lost_ = false;
 }
 
 VescInterface::VescInterface(
@@ -217,12 +246,16 @@ void VescInterface::disconnect()
 {
   // todo - mutex?
 
-  if (isConnected()) {
-    // bring down read thread
+  if (impl_->packet_thread_) {
+    // bring down read thread, the answer to the request wakes it up right away
     impl_->packet_thread_run_ = false;
-    requestFWVersion();
+    if (isConnected()) {
+      requestFWVersion();
+    }
     impl_->packet_thread_->join();
+    impl_->packet_thread_.reset();
     impl_->serial_driver_->port()->close();
+    ::close(impl_->poll_fd_);
   }
 }
 
@@ -230,7 +263,7 @@ bool VescInterface::isConnected() const
 {
   auto port = impl_->serial_driver_->port();
   if (port) {
-    return port->is_open();
+    return port->is_open() && !impl_->connection_lost_;
   } else {
     return false;
   }

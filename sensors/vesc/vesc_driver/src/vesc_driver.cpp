@@ -126,6 +126,16 @@ VescDriver::VescDriver(const rclcpp::NodeOptions & options)
     std::bind(&VescDriver::imuTimerCallback, this));
 }
 
+VescDriver::~VescDriver()
+{
+  // the VESC would keep the last speed until its own timeout (firmware default: 1 s)
+  if (driver_mode_ == MODE_OPERATING && vesc_.isConnected()) {
+    vesc_.setSpeed(0.0);
+  }
+  // stop the read thread before the publishers that it uses are destroyed
+  vesc_.disconnect();
+}
+
 /* TODO or TO-THINKABOUT LIST
   - what should we do on startup? send brake or zero command?
   - what to do if the vesc interface gives an error?
@@ -146,6 +156,13 @@ void VescDriver::timerCallback()
     RCLCPP_FATAL(get_logger(), "Unexpectedly disconnected from serial port.");
     rclcpp::shutdown();
     return;
+  }
+
+  const int unanswered_polls = ++unanswered_polls_;
+  if (unanswered_polls % 100 == 0) {
+    RCLCPP_WARN(
+      get_logger(), "No answer from the VESC for %d s. Is it powered, and is %s the right port?",
+      unanswered_polls / 50, get_parameter("port").as_string().c_str());
   }
 
   /*
@@ -182,6 +199,7 @@ void VescDriver::imuTimerCallback()
 
 void VescDriver::vescPacketCallback(const std::shared_ptr<VescPacket const> & packet)
 {
+  unanswered_polls_ = 0;
   if (packet->name() == "Values") {
     std::shared_ptr<VescPacketValues const> values =
       std::dynamic_pointer_cast<VescPacketValues const>(packet);
@@ -189,6 +207,8 @@ void VescDriver::vescPacketCallback(const std::shared_ptr<VescPacket const> & pa
     auto state_msg = VescStateStamped();
     state_msg.header.stamp = now();
 
+    state_msg.state.temp_fet = values->temp_fet();
+    state_msg.state.temp_motor = values->temp_motor();
     state_msg.state.voltage_input = values->v_in();
     state_msg.state.current_motor = values->avg_motor_current();
     state_msg.state.current_input = values->avg_input_current();
@@ -500,17 +520,17 @@ VescDriver::CommandLimit::CommandLimit(
 
 double VescDriver::CommandLimit::clip(double value)
 {
-  auto clock = rclcpp::Clock(RCL_ROS_TIME);
+  auto & clock = *node_ptr->get_clock();
 
   if (lower && value < lower) {
     RCLCPP_INFO_THROTTLE(
-      logger, clock, 10, "%s command value (%f) below minimum limit (%f), clipping.",
+      logger, clock, 10000, "%s command value (%f) below minimum limit (%f), clipping.",
       name.c_str(), value, *lower);
     return *lower;
   }
   if (upper && value > upper) {
     RCLCPP_INFO_THROTTLE(
-      logger, clock, 10, "%s command value (%f) above maximum limit (%f), clipping.",
+      logger, clock, 10000, "%s command value (%f) above maximum limit (%f), clipping.",
       name.c_str(), value, *upper);
     return *upper;
   }

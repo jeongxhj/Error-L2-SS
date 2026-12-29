@@ -1,11 +1,9 @@
 <launch>
-    <arg name="mode" default="timetrials" description="choose between: dummy / timetrials / (headtohead). Methods in brackets are not implemented" /> <!--  TODO implement head to head-->
-    <arg name="log-level" default="debug"/>
+    <arg name="mode" default="timetrials" description="'timetrials': always GB_TRACK / 'head_to_head': TRAILING behind an obstacle on the raceline / 'dummy': LOW_BAT when the battery is low" />
     <arg name="sim_opp" default="False" description="True to remap topics to the simulated opponent ones" />
 
     <!-- launch state machine -->
     <group>
-        <set_remap from="/car_state/pose" to="/opp_racecar/pose" if="$(var sim_opp)" />
         <set_remap from="/car_state/frenet/odom" to="/opp_racecar/frenet/odom" if="$(var sim_opp)" />
         <set_remap from="/state" to="/opp_racecar/state" if="$(var sim_opp)" />
         <set_remap from="/global_waypoints_scaled" to="/opp_racecar/global_waypoints_scaled" if="$(var sim_opp)" />

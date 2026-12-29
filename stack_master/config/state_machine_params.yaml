@@ -1,24 +1,16 @@
 /**/state_machine:  # any namespace, e.g. the sim opponent
   ros__parameters:
     rate_hz: 40  # [hz]
-    initial_state: 'GB_TRACK'  # "GB_TRACK", ...
-    test_on_car: True  # also set True if using on a bag
+    # timetrials: always GB_TRACK, head_to_head: TRAILING behind an obstacle on the raceline, dummy: LOW_BAT when the battery is low
+    mode: 'timetrials'  # -> overridden by launch arg
+    initial_state: 'GB_TRACK'  # GB_TRACK, TRAILING, LOW_BAT
 
-    volt_threshold: 11. # [V] voltage threshold below which we start screaming
+    volt_threshold: 11. # [V] battery voltage below which the terminal shows a warning, on the car
 
-    force_state: False  # force state to be the one specified in force_state_choice
+    force_state: False  # stay in force_state_choice, whatever the mode
+    force_state_choice: 'GB_TRACK'  # GB_TRACK, TRAILING, LOW_BAT
 
-
-    splini_ttl: 2. # [s] ttl counter for validity of spliner waypoints -> NOW DYNAMIC RECONFIGURABLE
-
-    gb_ego_width_m: 0.4 # [m], distance from gb path for rejoining 
-    lateral_width_gb_m: 0.4 # [m] lateral width within which we consider obstacles to be on the overtaking line -> NOW DYNAMIC RECONFIGURABLE
+    # head_to_head mode
+    gb_ego_width_m: 0.4 # [m] distance from gb path below which the car goes back from TRAILING to GB_TRACK
+    lateral_width_gb_m: 0.4 # [m] lateral width within which we consider obstacles to be on the raceline
     gb_horizon_m: 6.9 # [m] horizon considered for the global waypoints to check for obstacles
-
-    overtaking_horizon_m: 6.9 # [m] horizon considered for overtaking
-    lateral_width_ot_m: 0.3 # [m] lateral width within which we consider opponents to be on the overtaking line -> NOW DYNAMIC RECONFIGURABLE
-    splini_hyst_timer_sec: 0.2 # [s] time we have to wait between switching from overtaking on one side to the other -> NOW DYNAMIC RECONFIGURABLE
-
-    ftg_threshold_speed: 0.1 # [m/s] speed threshold below which we start a timer for activating FTG
-    ftg_timer_sec: 3. # [s] time we have to stay slower than the `ftg_threshold_speed` threshold before we activate FTG
-

@@ -4,22 +4,15 @@ import rclpy
 from stack_master.qos import LATCHED_QOS
 from rclpy.node import Node
 from rclpy.time import Time
-from rclpy.parameter import Parameter
 
 import tf2_ros
 from tf_transformations import concatenate_matrices, translation_matrix, quaternion_matrix, euler_from_quaternion
 
-from f110_msgs.msg import OTWpntArray, WpntArray
+from f110_msgs.msg import WpntArray
 from nav_msgs.msg import Odometry
-from std_msgs.msg import String
 from visualization_msgs.msg import Marker, MarkerArray
 
-from stack_master.parameter_event_handler import ParameterEventHandler
 from local_planner.local_planner_params import LocalPlannerParams
-
-
-def time_to_float(time_instant) -> float:
-    return time_instant.sec + time_instant.nanosec * 1e-9
 
 
 class LocalPlanner(Node):
@@ -35,42 +28,21 @@ class LocalPlanner(Node):
         # PARAMETER DECLARATION
         self.params = LocalPlannerParams(self)
 
-        self.cur_state = None
-        self.state_functions = {  # which wpt-generation function to use for which state
-            "GB_TRACK": self.GlobalTracking,
-            "TRAILING": self.Trailing,
-            "OVERTAKE": self.Overtaking,
-            "FTGONLY": self.FTGOnly,
-            "LOW_BAT": self.GlobalTracking,
-        }
-
-        self.overtake_wpnts = None
-
         # Position variables
         self.cur_s = 0.0
-        self.cur_d = 0.0
 
         # waypoint variables
-        self.cur_id_ot = 1
-        self.max_s = 0.0
         self.current_position = None
         self.odom = None
         self.glb_wpnts = None
-        self.gb_max_idx = None
         self.max_speed = -1  # max speed in global waypoints for visualising
         self.local_wpnts = WpntArray()
         self.waypoints_dist = 0.1  # [m]
         self.num_glb_wpnts = 0  # number of waypoints on global trajectory
-        self.num_ot_points = 0
         self.gb_og_vx = None  # unscaled mincurv speeds, to get the sector scaling ratio
         self.ref_wpnts = None  # tracked raceline if not mincurv (frenet stays on mincurv)
         self.ref_xy = None
         self.ref_to_gb_idx = None  # nearest mincurv index for each ref waypoint
-
-        # spliner variables
-        self.splini_ttl_counter = int(self.params.splini_ttl * self.params.rate_hz)  # convert seconds to counters
-        self.last_valid_avoidance_wpnts = None
-        self.avoidance_wpnts = None
 
         # create TF listener, to transform local waypoints from the map into the odom frame
         self.tf_buffer = tf2_ros.Buffer()
@@ -78,14 +50,7 @@ class LocalPlanner(Node):
 
         # Subscriptions
         self.create_subscription(WpntArray, "/global_waypoints", self.glb_wpnts_og_cb, LATCHED_QOS)  # from og wpnts
-        self.create_subscription(WpntArray, "/global_waypoints/overtaking", self.overtake_cb, LATCHED_QOS)
-        self.create_subscription(String, "/state", self.state_cb, 1)
         self.create_subscription(Odometry, "/state_estimation/odom", self.odom_cb, 10)
-        self.get_logger().info("[Local Planner] Waiting for state machine state message...")
-        while self.cur_state is None:
-            rclpy.spin_once(self)
-        self.get_logger().info("[Local Planner] Received state message.")
-
         self.create_subscription(WpntArray, "/global_waypoints_scaled", self.glb_wpnts_cb, LATCHED_QOS)  # from velocity scaler
         self.get_logger().info("[Local Planner] Waiting for scaled global waypoints message...")
         while self.glb_wpnts is None:
@@ -111,18 +76,6 @@ class LocalPlanner(Node):
                 rclpy.spin_once(self)
             self.get_logger().info(f"[Local Planner] Tracking {self.raceline}, frenet and sectors on mincurv.")
 
-        if self.params.ot_planner == "spliner":
-            self.create_subscription(OTWpntArray, "/planner/avoidance/otwpnts", self.avoidance_cb, 10)
-
-        # cross-node listener for the state machine's dynamically reconfigurable parameters
-        self.param_handler = ParameterEventHandler(self)
-        for param_name in ("gb_ego_width_m", "splini_ttl", "splini_hyst_timer_sec"):
-            self.param_handler.add_parameter_callback(
-                parameter_name=param_name,
-                node_name="state_machine",
-                callback=self.dyn_param_cb,
-            )
-
         # PUBLICATIONS
         self.loc_wpnt_pub = self.create_publisher(WpntArray, "/local_waypoints", 1)
         self.vis_loc_wpnt_pub = self.create_publisher(MarkerArray, "/local_waypoints/markers", 10)
@@ -136,9 +89,6 @@ class LocalPlanner(Node):
     def odom_cb(self, msg: Odometry):
         self.odom = msg
 
-    def state_cb(self, msg: String):
-        self.cur_state = msg.data
-
     def glb_wpnts_cb(self, data: WpntArray):
         """
         Callback function of velocity interpolator subscriber.
@@ -150,8 +100,6 @@ class LocalPlanner(Node):
         """
         self.glb_wpnts = data.wpnts[:-1]  # exclude last point (because last point == first point)
         self.num_glb_wpnts = len(self.glb_wpnts)
-        self.max_s = data.wpnts[-1].s_m
-        self.gb_max_idx = data.wpnts[-1].id
 
     def glb_wpnts_og_cb(self, data):
         """
@@ -176,128 +124,7 @@ class LocalPlanner(Node):
         self.ref_to_gb_idx = np.argmin(((self.ref_xy[:, None, :] - gb_xy[None, :, :]) ** 2).sum(-1), axis=1)
         self.ref_wpnts = wpnts
 
-    def avoidance_cb(self, data: OTWpntArray):
-        """spliniboi waypoints"""
-        if len(data.wpnts) > 0:
-            self.splini_ttl_counter = int(self.params.splini_ttl * self.params.rate_hz)
-            self.avoidance_wpnts = data
-
-        # Otherwise we don't overwrite the avoidance waypoints
-        else:
-            pass
-
-    def overtake_cb(self, data):
-        """
-        Callback function of overtake subscriber.
-
-        Parameters
-        ----------
-        data
-            Data received from overtake topic
-        """
-        self.overtake_wpnts = data.wpnts
-        self.num_ot_points = len(self.overtake_wpnts)
-
-    def dyn_param_cb(self, param: Parameter):
-        """
-        Notices the change in the State Machine parameters and sets
-        """
-        if param.name == "gb_ego_width_m":
-            self.params.gb_ego_width_m = param.value
-        elif param.name == "splini_ttl" and self.params.ot_planner == "spliner":
-            self.params.splini_ttl = param.value
-            self.splini_ttl_counter = int(self.params.splini_ttl * self.params.rate_hz)  # convert seconds to counter
-        elif param.name == "splini_hyst_timer_sec":
-            self.params.splini_hyst_timer_sec = param.value
-
-        self.get_logger().info(f"[Local Planner] Parameter '{param.name}' was set to {param.value}")
-
-    ######################################
-    # ATTRIBUTES/CONDITIONS CALCULATIONS #
-    ######################################
-    def _check_close_to_raceline(self) -> bool:
-        return np.abs(self.cur_d) < self.params.gb_ego_width_m  # [m]
-
-    def _check_availability_splini_wpts(self) -> bool:
-        if self.avoidance_wpnts is None:
-            return False
-        elif len(self.avoidance_wpnts.wpnts) == 0:
-            return False
-        # Say no to the ot line if the last switch was less than 0.75 seconds ago
-        elif (
-            abs(time_to_float(self.avoidance_wpnts.header.stamp) - time_to_float(self.avoidance_wpnts.last_switch_time))
-            < self.params.splini_hyst_timer_sec
-        ):
-            self.get_logger().debug("[Local Planner]: Still too fresh into the switch...")
-            return False
-        else:
-            # If the splinis are valid update the last valid ones
-            self.last_valid_avoidance_wpnts = self.avoidance_wpnts.wpnts.copy()
-            return True
-
-    def get_splini_wpts(self) -> WpntArray:
-        """Obtain the waypoints by fusing those obtained by spliner with the
-        global ones. Return the fused waypoints starting at s=0.0.
-        """
-        splini_glob = self.glb_wpnts.copy()
-
-        # Handle wrapping
-        if self.last_valid_avoidance_wpnts is not None:
-            if len(self.last_valid_avoidance_wpnts) > len(splini_glob):
-                # avoidance over more than 1 lap
-                splini_idxs = [
-                    int(s % len(splini_glob))
-                    for s in range(
-                        int(self.last_valid_avoidance_wpnts[0].s_m / self.waypoints_dist + 0.5),
-                        int((self.max_s + self.last_valid_avoidance_wpnts[0].s_m) / self.waypoints_dist + 0.5),
-                    )
-                ]
-
-            elif self.last_valid_avoidance_wpnts[-1].s_m > self.last_valid_avoidance_wpnts[0].s_m:
-                splini_idxs = [
-                    s
-                    for s in range(
-                        int(self.last_valid_avoidance_wpnts[0].s_m / self.waypoints_dist + 0.5),
-                        int(self.last_valid_avoidance_wpnts[-1].s_m / self.waypoints_dist + 0.5),
-                    )
-                ]
-            else:
-                splini_idxs = [
-                    int(s % len(splini_glob))
-                    for s in range(
-                        int(self.last_valid_avoidance_wpnts[0].s_m / self.waypoints_dist + 0.5),
-                        int((self.max_s + self.last_valid_avoidance_wpnts[-1].s_m) / self.waypoints_dist + 0.5),
-                    )
-                ]
-
-            # note: no lock needed here, the default rclpy executor runs callbacks and the timer sequentially
-            for i, s in enumerate(splini_idxs):
-                splini_glob[s] = self.last_valid_avoidance_wpnts[min(i, len(self.last_valid_avoidance_wpnts) - 1)]
-
-        # If the last valid points have been reset, then we just pass the global waypoints
-        else:
-            self.get_logger().warn("[Local Planner] No valid avoidance waypoints, passing global waypoints")
-            pass
-
-        return splini_glob
-
     # Helpers
-    def _find_nearest_ot_s(self) -> float:
-        half_search_dim = 5
-
-        # create indices
-        idxs = [
-            i % self.num_ot_points for i in range(self.cur_id_ot - half_search_dim, self.cur_id_ot + half_search_dim)
-        ]
-        ses = np.array([self.overtake_wpnts[i].s_m for i in idxs])
-
-        dists = np.abs(self.cur_s - ses)
-        chose_id = np.argmin(dists)
-        s_ot = idxs[chose_id]
-        s_ot %= self.num_ot_points
-
-        return s_ot
-
     def get_map_to_odom(self):
         """Returns (trans, rot) of the map->odom transform, or None if unavailable."""
         try:
@@ -386,15 +213,7 @@ class LocalPlanner(Node):
 
         d2 = (xs - x)**2 + (ys - y)**2
         idx = np.argmin(d2)
-        w = self.glb_wpnts[idx]  # nearest point on track
-        self.cur_s = w.s_m
-
-        ex = x - w.x_m
-        ey = y - w.y_m
-        self.cur_d = -np.sin(w.psi_rad) * ex + np.cos(w.psi_rad) * ey
-
-        if self.num_ot_points != 0:
-            self.cur_id_ot = int(self._find_nearest_ot_s())
+        self.cur_s = self.glb_wpnts[idx].s_m  # nearest point on track
 
     ########################################################
     # Functions to calculate local waypoints in Odom frame #
@@ -416,31 +235,6 @@ class LocalPlanner(Node):
             wpnts.append(w)
         return wpnts
 
-    def Trailing(self):
-        if self._check_close_to_raceline():
-            s = int(self.cur_s / self.waypoints_dist + 0.5)
-            return [self.glb_wpnts[(s + i) % self.num_glb_wpnts] for i in range(self.params.n_loc_wpnts)]
-        elif self.params.ot_planner == "spliner" and self.last_valid_avoidance_wpnts is not None:
-            # This allows us to trail on the last valid spline if necessary
-            splini_wpts = self.get_splini_wpts()
-            s = int(self.cur_s / self.waypoints_dist + 0.5)
-            return [splini_wpts[(s + i) % self.num_glb_wpnts] for i in range(self.params.n_loc_wpnts)]
-        else:
-            s = int(self.cur_s / self.waypoints_dist + 0.5)
-            return [self.glb_wpnts[(s + i) % self.num_glb_wpnts] for i in range(self.params.n_loc_wpnts)]
-
-    def Overtaking(self):
-        if self.params.ot_planner == "spliner":
-            splini_wpts = self.get_splini_wpts()
-            s = int(self.cur_s / self.waypoints_dist + 0.5)
-            return [splini_wpts[(s + i) % self.num_glb_wpnts] for i in range(self.params.n_loc_wpnts)]
-        else:
-            s = self.cur_id_ot
-            return [self.overtake_wpnts[(s + i) % self.num_ot_points] for i in range(self.params.n_loc_wpnts)]
-
-    def FTGOnly(self):
-        return []
-
     def loop(self):
         """
         Main loop of the local planner.
@@ -450,21 +244,7 @@ class LocalPlanner(Node):
             return
         self.update_frenet_from_pose()
 
-        # decrease splini ttl counter used to cache the splini waypoints, once 0
-        # it gets overwritten in case of empty avoidance
-        if self.params.ot_planner == "spliner":
-            self.splini_ttl_counter -= 1
-            # Once ttl has reached 0 we overwrite the avoidance waypoints with the empty waypoints
-            if self.splini_ttl_counter <= 0:
-                self.last_valid_avoidance_wpnts = None
-                self.avoidance_wpnts = WpntArray()
-                self.splini_ttl_counter = -1
-
-            # refresh last_valid_avoidance_wpnts so the spliner Overtaking/Trailing paths can use it
-            self._check_availability_splini_wpts()
-
-        # get the proper local waypoints based on the new state
-        self.local_wpnts.wpnts = self.state_functions[self.cur_state]()
+        self.local_wpnts.wpnts = self.GlobalTracking()
         self._pub_local_wpnts(self.local_wpnts)
 
 

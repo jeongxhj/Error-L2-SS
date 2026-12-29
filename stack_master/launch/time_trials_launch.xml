@@ -21,10 +21,7 @@
 
     <!-- launch state machine -->
     <include file="$(find-pkg-share state_machine)/launch/state_machine_launch.xml">
-        <arg name="param_file"
-            value="$(find-pkg-share stack_master)/config/state_machine_params.yaml" />
         <arg name="mode" value="timetrials" />
-        <arg name="overtake_mode" value="dummy" />
         <arg name="sim_opp" value="$(var sim_opp)" />
     </include>
 

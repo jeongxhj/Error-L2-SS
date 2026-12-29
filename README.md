@@ -19,7 +19,7 @@ of the error e_i = y_{i−1} − y_i does not grow along the platoon.
 ## What this repository adds
 
 The code is the ForzaETH race stack without the parts the platoon does not use (MPC, follow-the-gap,
-cameras), plus the following:
+overtaking, cameras), plus the following:
 
 | Part | Location | Role |
 |---|---|---|
@@ -70,11 +70,18 @@ is violated.
 
 Each vehicle measures p_i as the distance traveled since the start, from its Frenet coordinate s along
 the track, and v_i from its state estimate. The analysis assumes zero initial conditions, so every run
-starts from standstill. A controller waits in `IDLE` until the start command and drives in `RUN`. It
-switches to `STOP`, decelerating at `stop_decel` to standstill, on the stop command, when the output of
-a predecessor is older than `predecessor_timeout`, or when the local waypoints are lost; only a new
-start command leaves `STOP`. The speed command is limited to [0, `v_cmd_max`], and the controller warns
-when it saturates, because the run then leaves the linear model.
+starts from standstill. A controller waits in `IDLE` until the start command. It then stands still in
+`ARMED` for 0.5 s, until the distances that all vehicles have reset to zero have reached the others, and
+drives in `RUN`. It switches to `STOP`
+
+- on the stop command, or when the output of a predecessor is older than `predecessor_timeout`,
+  decelerating at `stop_decel` to standstill;
+- when the local waypoints are lost, or when the odometry of the EKF (`/state_estimation/odom`) is older
+  than 0.3 s, with the speed command at zero at once, so that only the actuation manager limits the
+  deceleration.
+
+Only a new start command leaves `STOP`. The speed command is limited to [0, `v_cmd_max`], and the
+controller warns when it saturates, because the run then leaves the linear model.
 
 ```mermaid
 flowchart LR
@@ -137,22 +144,34 @@ and `predecessor_timeout` counts from that stamp.
 
 ## Setup
 
-Ubuntu 22.04 with ROS 2 Humble, on the vehicles and on the base station. The scripts expect the
-workspace `~/ws` with this repository in `~/ws/src/Error-L2-SS`.
+Ubuntu 22.04 with ROS 2 Humble (`ros-humble-desktop` and `ros-dev-tools`), on the vehicles and on the
+base station. The code expects this repository in `src/Error-L2-SS` of the workspace, so do not rename
+the folder, and the scripts expect the workspace to be `~/ws`. Run the commands in this order:
 
 ```bash
 mkdir -p ~/ws/src && cd ~/ws/src
 git clone https://github.com/jeongxhj/Error-L2-SS.git
-cd Error-L2-SS/.install_utils
-xargs sudo apt-get install -y < linux_req.txt   # ROS packages (rmw_zenoh, Cartographer, ...) and tools
-pip3 install -r python_req.txt                   # pinned Python dependencies
-bash gb_opt_setup.sh                             # global trajectory optimization, used by the global planner
-bash f110_sim_setup.sh                           # f1tenth_gym, only for the simulator
+cd Error-L2-SS/.setup
+xargs sudo apt-get install -y < requirement_linux.txt   # ROS packages (rmw_zenoh, Cartographer, ...) and tools
+pip3 install -r requirement_python.txt                   # pinned Python dependencies
+bash install_global_planner.sh                           # global trajectory optimization, used by the global planner
+bash install_simulator.sh                                # f1tenth_gym, only for the simulator
+source /opt/ros/humble/setup.bash
 cd ~/ws && colcon build --symlink-install
 ```
 
-`torch_setup.sh` installs PyTorch, which only the on-track tire identification
+`install_global_planner.sh` installs `trajectory-planning-helpers` without its dependencies, because it
+asks for a version of `quadprog` that does not work with Python 3.10. Do not add it to
+`requirement_python.txt`; that `pip check` reports the mismatch is expected.
+
+`install_torch.sh` installs PyTorch, which only the on-track tire identification
 (`system_identification/lateral/on_track_sysid`) needs.
+
+On the vehicles, give the user access to the serial port of the VESC, then log out and in again:
+
+```bash
+sudo usermod -aG dialout $USER
+```
 
 Environment of every machine, for example in `~/.bashrc`:
 
@@ -178,14 +197,17 @@ ros2 launch stack_master mapping_launch.xml map_name:=<map>
 ```
 
 Press `y` in that terminal, or the button of the plot window, to save the map to
-`stack_master/maps/<map>`. Then compute the global trajectory that pure pursuit follows:
+`stack_master/maps/<map>`. If that folder already exists, it is first moved to
+`stack_master/maps/<map>_backup_<date>_<time>`. Then compute the global trajectory that pure pursuit
+follows:
 
 ```bash
 ros2 launch stack_master planner_launch.xml map_name:=<map>   # headless:=true without a display
 ```
 
-With a display, two sector editors open; close each with its `Done` button. The launch writes
-`global_waypoints.json` and the sector files into the map folder and rebuilds `stack_master`, but
+With a display, two sector editors open, for the speed and for the overtaking sectors; close each with
+its `Done` button. Overtaking is not used, but `base_system_launch.xml` needs both files. The launch
+writes `global_waypoints.json` and the sector files into the map folder and rebuilds `stack_master`, but
 without `--symlink-install`, so the installed configuration files become copies. Rebuild it in `~/ws`
 afterwards, so that later edits of `pltn_params.yaml` take effect:
 
@@ -238,7 +260,10 @@ Before a run, check the logs:
   the gain condition;
 - `platoon_bridge`: `receiving /platoon/veh{j}/state from domain …` for every vehicle ahead.
   `nothing received yet on …` means that the controller of that vehicle is not running or its router is
-  not connected.
+  not connected;
+- `state_machine`: no `LOW BATTERY` warning. It appears when the battery voltage stays below
+  `volt_threshold` (11 V, `stack_master/config/state_machine_params.yaml`) for 3 s. The vehicle keeps
+  driving.
 
 ### 4. Run
 
@@ -290,6 +315,8 @@ the speed estimate end up in τ.
   fails, including the stop command; its operator must be ready to release RB. The followers stop by
   themselves when the output of a predecessor is older than `predecessor_timeout` (0.3 s).
 - The actuation manager limits acceleration and deceleration to 2.5 m/s² (`vesc.yaml`).
+- End a run with the stop command, not with Ctrl+C. When `base_system_launch.xml` is stopped, the VESC
+  driver commands zero speed at once, without the deceleration limit, so a moving vehicle can brake hard.
 
 ## Offline checks
 
@@ -318,6 +345,7 @@ their equation and theorem numbers, which differ from those of the thesis.
 ## Repository layout
 
 ```
+.setup/                  dependencies and installation scripts
 controller/              controller_manager (MAP, PP, PLTN) and the platoon controller pltn.py
 platooning/              offline checks of the controller and of the gain conditions,
                          analysis of recorded runs
@@ -326,7 +354,7 @@ utilities/               platoon_bridge (car_to_car_sync), messages, configurati
                          sector tuner, lap analyzer
 planner/                 mapping, global trajectory optimization, local planner
 state_estimation/        localization (Cartographer) and odometry (EKF)
-state_machine/           ForzaETH state machine, used in time-trial mode
+state_machine/           ForzaETH state machine, used in time-trial mode, and the low battery warning
 base_system/             vehicle bringup (LiDAR, joystick, actuation manager), f1tenth_gym simulator
 sensors/vesc/            VESC driver
 system_identification/   steering and tire identification
@@ -335,9 +363,14 @@ bags/record_bag.sh       records all topics of a vehicle together with its map
 
 ## Troubleshooting
 
-- `colcon build` fails for `stack_master` with `can't copy …`: a file was removed from `config/` or
-  `maps/` after a `--symlink-install` build. Remove `~/ws/build/stack_master` and
-  `~/ws/install/stack_master` and build again.
+- `colcon build` does not find `ament_cmake`: run `source /opt/ros/humble/setup.bash` in that terminal
+  first.
+- `colcon build` fails for a package with `can't copy …`: one of its launch files was removed after a
+  `--symlink-install` build. Remove `~/ws/build/<package>` and `~/ws/install/<package>` and build again.
+- `vesc_driver_node` ends with `Failed to connect to the VESC`: check `port` in `vesc.yaml` against
+  `ls /dev/ttyACM*`, and that the user is in the group `dialout`.
+- `global_planner` ends with `Global trajectory optimization failed`: the track is too narrow for the
+  vehicle with the `safety_margin` in `stack_master/config/global_planner/global_planner_params.yaml`.
 - `platoon_bridge` reports `nothing received yet on …`: the controller of that vehicle is not running in
   `PLTN` mode, or the routers are not connected. Check the IPs given to `run_zenoh.sh` and that TCP
   port 7447 is reachable.
@@ -347,8 +380,9 @@ bags/record_bag.sh       records all topics of a vehicle together with its map
 ## License
 
 MIT, see [LICENSE](LICENSE), which keeps the copyright notice of the ForzaETH race stack. Bundled
-third-party packages keep their own licenses: f1tenth_gym and f1tenth_system (MIT), `sensors/vesc` (BSD)
-and global_racetrajectory_optimization (LGPL-3.0).
+third-party code keeps its own licenses: f1tenth_gym and f1tenth_system (MIT) with teleop_tools (BSD and
+Apache-2.0), `sensors/vesc` (BSD), global_racetrajectory_optimization (LGPL-3.0, modified here) and
+`parameter_event_handler.py` in `stack_master` (Apache-2.0).
 
 ## Citing ForzaETH Race Stack
 

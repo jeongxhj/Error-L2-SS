@@ -3,11 +3,14 @@ wget
 jq
 ccache
 x11-apps
-python3-pip
-python3-colcon-clean
 apt-utils
 net-tools
 joystick
+build-essential
+python3-tk
+python3-dev
+python3-pip
+python3-colcon-clean
 ros-humble-asio-cmake-module
 ros-humble-diagnostic-updater
 ros-humble-robot-localization
@@ -25,7 +28,6 @@ ros-humble-nav2-map-server
 ros-humble-nav2-lifecycle-manager
 ros-humble-rmw-zenoh-cpp
 ros-humble-rviz2
-python3-tk
 ros-humble-imu-pipeline
 ros-humble-rqt*
 ros-humble-rqt-common-plugins

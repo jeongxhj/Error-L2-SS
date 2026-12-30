@@ -21,7 +21,7 @@ beta: 2.6
 kv: 2.2360679775          # sqrt(5). With tau = 0.2 and dc_gain = 1: epsilon = 0.4 -> PF k <= 2.5, TPF k <= 1.25
 
 # --- reference signal (used by vehicle 1 only) ---
-ref_scale: 0.1            # passive: scale of the thesis r(t). 0.1: ramp 0 -> 2.5 m/s (10 s), 3.0 m/s (10 s), 2.5 m/s
+ref_scale: 0.04            # passive: scale of the thesis r(t). 0.1: ramp 0 -> 2.5 m/s (10 s), 3.0 m/s (10 s), 2.5 m/s
 ref_filter_tau: 0.2       # passive: time constant of the low-pass on r(t) [s]
 ref_cruise_speed: 2.0     # passivity_short: cruise speed [m/s] (1/10 of the 20 m/s of the thesis)
 ref_sine_amplitude: 0.2   # passivity_short: amplitude of the position perturbation [m] (1/10 of the 2 m of the thesis)
